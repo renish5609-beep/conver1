@@ -634,7 +634,10 @@ html body .studio-connected .mnav-btn::after { display: none !important; }
     transition-duration: 1ms !important;
     scroll-behavior: auto !important;
   }
+  /* Rules with their own transition shorthand outrank the blanket rule above. */
+  html body .toast { transition: none !important; }
 }
+html body.reducemotion .toast { transition: none !important; }
 
 /* ==========================================================================
    Toast placement — desktop: bottom-right, out of the reading column

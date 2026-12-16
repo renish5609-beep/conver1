@@ -25,6 +25,11 @@ const views = { home:['home'], practice:['practice','practice'], debate:['practi
   const { launch, newPage, enterAsGuest } = require('./browser-harness.cjs');
   const browser = await launch(); const summary = {};
   const run = async (page, name) => {
+    // Scan the settled UI: a colour sampled mid-fade is not what anyone reads.
+    await page.evaluate(() => Promise.race([
+      Promise.all(document.getAnimations().filter(a => a instanceof CSSTransition).map(a => a.finished.catch(() => {}))),
+      new Promise(r => setTimeout(r, 2000)),
+    ]));
     await page.addScriptTag({ content: axeSrc });
     const r = await page.evaluate(async () => {
       const res = await axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }, exclude: [['.page:not(.active)']] });
