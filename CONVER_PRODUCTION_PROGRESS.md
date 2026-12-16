@@ -1,7 +1,7 @@
 # Conver — Phase II production engineering progress
 
 Branch: `claude/quirky-cori-vukvbf` (Phase I ended at 4db512b). Nothing is merged, deployed or
-pushed anywhere but this branch.
+pushed anywhere but this branch. Final status: [CONVER_PRODUCTION_READINESS_REPORT.md](CONVER_PRODUCTION_READINESS_REPORT.md).
 
 ## Preflight findings (2026-12-16)
 
@@ -23,22 +23,47 @@ Legend: **M** mandatory for production, **O** optional, **S** needed only for li
 | 1 | Restore (unpause) or recreate the Supabase project `cxvxiljzaldufonioiyt` | Production auth and data are down | supabase.com dashboard → project → Restore | M | `getent hosts cxvxiljzaldufonioiyt.supabase.co` resolves; `/readyz` reports Supabase ok | No |
 | 2 | Put a working key in the Render env var `ANTHROPIC_API_KEY`; optionally set `ANTHROPIC_MODEL` | The retired model plus the old key; the branch moves to a configurable current model | Render dashboard → conver → Environment | M (before merge) | After deploy, `/readyz` shows `anthropic: configured`; one Practice Lab analysis succeeds | No |
 | 3 | Add `ANTHROPIC_API_KEY` as an environment variable of this cloud environment | Lets me make the minimal live Anthropic calls (Phase 3). Network secrets cannot hold Anthropic keys | Claude Code cloud environment menu → Edit → Environment variables. Visible to every command in this environment; never paste it in chat | O (needed for live AI verification) | `node scripts/diagnose-config.cjs` shows `ANTHROPIC_API_KEY: set (redacted)`; one live call returns 200 | Yes: a new session (or resume) picks up env vars |
-| 4 | Approve the network card for `conver.services`, `api.deepgram.com`, `api.resend.com` | Smoke-checking the live site headers; Deepgram/Resend live checks | Approval card I raise at the end of this work | O | `curl -I https://conver.services` works here | No |
-| 5 | A separate **staging** Supabase project: `SUPABASE_URL`, `SUPABASE_ANON_KEY` as env vars, and the service-role key as an env var of this cloud environment only | Migrations, RLS, account deletion and cross-account tests must run on disposable data, never production | supabase.com → New project (free tier), then cloud environment → Edit | S | `npm run db:verify` against staging; disposable sign-up/delete passes | Yes |
+| 4 | Approve the network card for `cdn.jsdelivr.net`, `conver.services`, `api.deepgram.com`, `api.resend.com` | jsDelivr: write the SRI hashes from the real CDN bytes (`node scripts/cdn-integrity.cjs --fetch --write`); the others: live header and provider checks | Approval card I raise at the end of this work | O | `curl -I https://conver.services` works here | No |
+| 5 | A separate **staging** Supabase project: `SUPABASE_URL`, `SUPABASE_ANON_KEY` as env vars, and the service-role key as an env var of this cloud environment only | Migrations, RLS, account deletion and cross-account tests must run on disposable data, never production | supabase.com → New project (free tier), then cloud environment → Edit | S | `supabase/verify_schema.sql` output matches the migrations; disposable sign-up, export and delete pass on staging (`docs/DEPLOYMENT.md` smoke list) | Yes |
 | 6 | Explicit authorization for one controlled live ElevenLabs check | You asked me not to contact ElevenLabs | Reply in chat | O | Only then: `scripts/provision-speech-engines.cjs` in dry-run, read-only | No |
-| 7 | Inspect ElevenLabs resources created 2026-12-16 | A Phase I test run reached the real API once | elevenlabs.io → Agents/Speech Engine list, sort by created date; look for duplicate "Conver Speech Engine — …" names | M | Duplicates (if any) are listed in the report; delete only by hand | No |
+| 7 | Inspect ElevenLabs resources created 2026-12-16 | A Phase I test run reached the real API once | On your own machine with the ElevenLabs key: `node scripts/provision-speech-engines.cjs --created-on 2026-12-16 --check-drift` (read-only), then delete unwanted duplicates by hand in the dashboard (`docs/SPEECH_ENGINE.md`) | M | Duplicates (if any) are listed in the report; delete only by hand | No |
 | 8 | After deploying this branch, read the `client_ip_shape` log line on Render, then set `TRUSTED_PROXY_HOPS` (or `CLIENT_IP_HEADER`) | Rate limits must key on a value the client cannot forge | Render → Logs, then Environment | M | The log line shows XFF entry count; limits key on the proxy-appended entry | No |
 | 9 | Verify a sender domain in Resend (e.g. `mail.conver.services`: SPF, DKIM, DMARC records) and set `CONTACT_FROM_EMAIL` | `onboarding@resend.dev` only delivers to the account owner and is not fit for production | resend.com → Domains; DNS at the registrar | M (for contact form) | Resend shows "Verified"; one test email to a designated inbox | No |
 | 10 | Set Render health-check path to `/healthz` | Render can then roll back a failing deploy instead of serving it | Render → conver → Settings → Health Check Path | O | Render shows healthy after deploy | No |
-| 11 | Physical iPhone test pass (checklist in the readiness report) | Microphone, WKWebView cache, splash, keyboard behaviour need a device | Your Mac + iPhone; Codemagic only when you choose | M (before App Store) | Checklist ticked | No |
-| 12 | Legal review of Privacy, Terms (18+ clause), Cookies | Provider processing (ElevenLabs, Deepgram, Anthropic, Supabase, Resend) is now described; the legal wording is your decision | `public/privacy.html`, `public/terms.html` | M (before production) | Your sign-off | No |
+| 11 | Physical iPhone test pass (`docs/IOS_RELEASE_CHECKLIST.md`), and add `docs/ios/PrivacyInfo.xcprivacy` to the Xcode target | Microphone, WKWebView cache, splash, keyboard behaviour need a device | Your Mac + iPhone; Codemagic only when you choose | M (before App Store) | Checklist ticked | No |
+| 12 | Legal review of Privacy, Terms (18+ clause), Cookies; decisions listed in `docs/LEGAL_REVIEW_NOTES.md` | Provider processing (ElevenLabs, Deepgram, Anthropic, Supabase, Resend) is now described; the legal wording is your decision | `public/privacy.html`, `public/terms.html` | M (before production) | Your sign-off | No |
 | 13 | Replace the Render API credential named "Crisees Deployment" with a read-only token scoped to Conver | It also reaches two unrelated services | Render → Account → API keys; cloud environment network secrets | O | Render API still lists `conver` | No |
 | 14 | Decide the production model and budget (`ANTHROPIC_MODEL`, `ANTHROPIC_VOICE_MODEL`, `AI_DAILY_TOKEN_BUDGET`) | Cost vs quality is your call; defaults are documented in `.env.example` | Render env vars | O | `/readyz` echoes the model ids | No |
+| 15 | Apply `supabase/migrations` to production (after a backup), staging first; **0003 before this code ships** | The app no longer writes placeholder skill scores; without 0003, Cold Open sessions cannot be saved. Also adds RLS policies and the atomic counter | Supabase SQL editor (`supabase/README.md`) | M | `supabase/verify_schema.sql` shows nullable `storytelling`/`conciseness`, `client_id`, RLS on, `*_own` policies | No |
+| 16 | Supabase → Authentication → URL Configuration: add `https://conver.services/app`, `https://www.conver.services/app` (and the staging origin in the staging project) | Password-reset and verification links now return to `AUTH_REDIRECT_URL` (default `https://conver.services/app`) | Supabase dashboard | M | A reset link opens the new-password form | No |
+| 17 | Decide Deepgram model-improvement opt-out (`mip_opt_out`) and ElevenLabs retention/audio-saving settings | Privacy: providers may retain audio; opting out can cost more | Deepgram plan; ElevenLabs dashboard (`docs/LEGAL_REVIEW_NOTES.md` items 1–2) | O | Policy text updated to match the choice | No |
 
-## Completed
+## Completed (all on `claude/quirky-cori-vukvbf`)
 
-- Phase 0: baseline reproduced (all Phase I checks green), hosting topology mapped, outages diagnosed.
+| Phase | Work | Evidence |
+|---|---|---|
+| 0 | Preflight, outage diagnosis, this checklist | table above |
+| 1 | Baseline: every Phase I check reproduced green before changes | `npm run check` |
+| 2 | Central config (`lib/config.js`), validation, redacted diagnostics, complete `.env.example`, `.gitignore` for keys and signing files | `npm run config:check`; api-integration |
+| 3 | Anthropic hardening (`lib/ai.js`): configurable current model, effort, timeouts, retries, server-side fallbacks, error mapping, refusal/truncation, stream abort, daily budget, usage metrics | 13 api-integration checks against a local fake API. **Not live-verified** (no key here) |
+| 4 | Speech Engine: discover-only startup, never creates; explicit dry-run-first provisioning script; derived ws URL; namespaces per environment; JWT + session + engine checks; duration timers; shutdown | api-integration, provision-script-test |
+| 5 | #12 speech start/stop race fixed with deterministic tests; #18 guest voice persona built server-side from allowlists with quotas | stt-lifecycle-test (fails on old code), api-integration |
+| 6 | Supabase migrations, RLS, nullable unmeasured scores, `client_id` idempotency, atomic counter; read-only `verify_schema.sql` | db-verify on disposable PostgreSQL (each check fails when its migration is removed) |
+| 7 | Auth lifecycle: new-password recovery, expired-link handling, server-side recovery, configured redirects, per-environment Supabase via `/api/config.js`, no token-prefix logging | auth-flows (Chromium) |
+| 8 | Real account deletion (typed DELETE → rows + auth user) | auth-flows, api-integration |
+| 9 | Persistence: idempotent saves with stable `client_id`, retries, no placeholder scores, full server export | auth-flows, db-verify |
+| 10 | Client IP from a non-forgeable position, measured depth, IPv6 /64; limits on every public route; guest quotas | api-integration |
+| 11 | Headers, CSP (report-only) with origin check, CORS guard, HTML escaping fixes, npm audit 16→2 moderate (build-time), secret scan, policies rewritten from provider docs | lint, api-integration, `docs/LEGAL_REVIEW_NOTES.md` |
+| 12 | Contact form: limiter, honeypot, sender from config, Resend error handling; domain workflow documented | server-smoke, api-integration, `docs/DEPLOYMENT.md` |
+| 13 | Hosting map, environments, staging recipe, release gates, deploy, rollback | `docs/DEPLOYMENT.md`, `docs/ARCHITECTURE.md` |
+| 14 | `/healthz`, `/readyz`, JSON logs with request ids, metrics endpoint, graceful shutdown, degraded-mode tests | api-integration |
+| 15 | CDN scripts pinned (unused lottie and legacy ElevenLabs bundle removed); SRI tooling ready; unused `cors`/`nodemailer` removed | cdn-integrity, verify-ui-preservation |
+| 16 | `npm run lint/test/test:*/check`, offline CI workflow with dependency audit | `.github/workflows/ci.yml` |
+| 17 | iOS audit; pages `no-cache` for the shell; camera purpose string; privacy manifest template; device checklist | `docs/IOS_RELEASE_CHECKLIST.md` |
+| 19 | README, architecture, deployment, security, speech engine, migrations docs | `docs/` |
+| 20 | New UI (new-password form, delete dialog) in the existing design system, axe-clean | a11y-scan (28 views) |
 
-## Pending
+## Not done (needs you or credentials)
 
-See the task list in the readiness report; updated as work lands.
+- Phase 18 live end-to-end verification: no Anthropic key, Supabase project or ElevenLabs authorisation in this environment. See the readiness report for what is verified, and how.
+- SRI hashes: need network access to cdn.jsdelivr.net (checklist item 4).
