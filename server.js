@@ -561,6 +561,18 @@ app.get('/api/coldopen-voice', (req, res) => {
 // without an account), so they can't simply require auth. Instead each client
 // IP gets a sliding-window budget, and request sizes are bounded, so the
 // server's keys can't be used as a free general-purpose proxy.
+// The leftmost X-Forwarded-For entry is whatever the client sent, so keying on
+// it lets a caller rotate the header for a fresh budget. Each proxy appends
+// the address it saw, so with N trusted proxies in front of this server the
+// Nth entry from the right is the real client. Set RATE_LIMIT_TRUSTED_HOPS to
+// that N once the hosting topology is confirmed; unset keeps the previous
+// behaviour, so enabling it can't accidentally put every user in one bucket.
+const TRUSTED_HOPS = Math.max(0, parseInt(process.env.RATE_LIMIT_TRUSTED_HOPS, 10) || 0);
+function clientKey(req) {
+  const chain = String(req.headers['x-forwarded-for'] || '').split(',').map(s => s.trim()).filter(Boolean);
+  if (TRUSTED_HOPS > 0) return chain[chain.length - TRUSTED_HOPS] || req.socket.remoteAddress || 'unknown';
+  return chain[0] || req.socket.remoteAddress || 'unknown';
+}
 function rateLimit({ windowMs, max }) {
   const hits = new Map();
   setInterval(() => {
@@ -571,7 +583,7 @@ function rateLimit({ windowMs, max }) {
     }
   }, windowMs).unref();
   return (req, res, next) => {
-    const key = (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || 'unknown';
+    const key = clientKey(req);
     const now = Date.now();
     const times = (hits.get(key) || []).filter(t => t > now - windowMs);
     if (times.length >= max) {
