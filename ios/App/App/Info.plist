@@ -71,7 +71,7 @@
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Conver uses speech recognition to transcribe your voice responses and analyze your communication skills.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Conver may use the camera to let you set a profile photo.</string>
+	<string>Conver uses the camera during real-time practice to give feedback on eye contact and expression (analysed on your device, never uploaded), and to let you take a profile photo.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Conver needs photo library access so you can choose a profile photo.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>

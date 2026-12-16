@@ -176,6 +176,12 @@ const waitFor = async (pred, ms = 3000) => { for (let t = 0; t < ms; t += 25) { 
       }
       assert.equal((await h.req('GET', '/api/voices')).headers.get('cache-control'), 'no-store');
     });
+    await check('pages are always revalidated (the iOS shell must not run a stale /app)', async () => {
+      for (const p of ['/', '/app', '/app/anything', '/privacy.html', '/landing.html']) {
+        assert.equal((await h.req('GET', p)).headers.get('cache-control'), 'no-cache', p);
+      }
+      assert.notEqual((await h.req('GET', '/conver-ds.css')).headers.get('cache-control'), 'no-cache', 'assets keep normal caching');
+    });
     await check('CORS: allowed origins get headers; other origins cannot make state-changing calls', async () => {
       const ok = await h.req('POST', '/api/chat', { body: chat('x'), headers: { Origin: 'https://www.conver.services', 'X-Forwarded-For': '10.0.0.1' } });
       assert.equal(ok.headers.get('access-control-allow-origin'), 'https://www.conver.services');

@@ -121,7 +121,17 @@ app.use((req, res, next) => {
   }
   next();
 });
-app.use(express.static(path.join(__dirname, 'public'), { index: false }));
+// HTML must always be revalidated: the iOS app is a shell around /app, and a
+// cached page would keep running old code after a deploy. Other assets keep
+// the default caching (their URLs carry ?v= versions).
+const sendPage = file => (req, res) => {
+  res.setHeader('Cache-Control', 'no-cache');
+  res.sendFile(path.join(__dirname, 'public', file));
+};
+app.use(express.static(path.join(__dirname, 'public'), {
+  index: false,
+  setHeaders: (res, filePath) => { if (filePath.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache'); },
+}));
 
 // ── Providers ────────────────────────────────────────────────────────────────
 const ai = createAi(cfg, logger);
@@ -697,11 +707,11 @@ app.post('/api/contact', limit('contact'), async (req, res) => {
 });
 
 // ── Routing ───────────────────────────────────────────────────────────────────
-app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'public', 'landing.html')));
-app.get('/app', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
+app.get('/', sendPage('landing.html'));
+app.get('/app', sendPage('index.html'));
 // Unknown API paths answer JSON 404, not the app shell.
 app.all('/api/*', (req, res) => res.status(404).json({ error: 'Not found' }));
-app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
+app.get('*', sendPage('index.html'));
 
 // eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {

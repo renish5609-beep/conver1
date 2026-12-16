@@ -126,6 +126,10 @@ for file in ['public/contact.html','public/privacy.html','public/terms.html','pu
     assert s.count('/studio-sharp.css')==1 and s.count('/studio-document.css')==1,f'{file}: stylesheet missing or duplicated'
 count+=7
 native=subprocess.check_output(['git','diff','--name-only',BASE,'--','ios'],cwd=ROOT).decode().splitlines()
-assert set(native) <= {'ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png'}, 'Native iOS code/configuration changed'
+# Info.plist (Phase II): only NSCameraUsageDescription was reworded, because
+# the camera is also used for real-time practice, not just profile photos.
+assert set(native) <= {'ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png','ios/App/App/Info.plist'}, 'Native iOS code/configuration changed'
+plist_diff=[l for l in subprocess.check_output(['git','diff','-U0',BASE,'--','ios/App/App/Info.plist'],cwd=ROOT).decode().splitlines() if l[:1] in '+-' and not l.startswith(('+++','---'))]
+assert all('profile photo' in l for l in plist_diff) and len(plist_diff)<=2, f'Info.plist changed beyond the camera purpose string: {plist_diff}'
 count+=1
 print(f'{count} preservation checks passed: no original IDs, handlers, fields or functions removed; every API route kept with its authentication; dependency majors kept, CI and native configuration unchanged; stylesheet layers load once and in order.')
