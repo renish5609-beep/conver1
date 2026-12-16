@@ -4151,56 +4151,45 @@ h1, h2, h3 {
       <div class="page" id="page-coldopen">
         <div class="section-head"><h2>Cold Open</h2><p>Get dropped into a real-world scenario with no warning. Handle it live via voice. Scored on naturalness, warmth, and impact.</p></div>
         <div id="coldopen-container">
-          <div id="coldopen-setup" style="background:var(--bg1);border:1px solid var(--border);border-radius:16px;padding:40px;text-align:center;max-width:640px;margin:0 auto">
-            <div style="font-size:44px;margin-bottom:16px"></div>
-            <div style="font-family:'Space Grotesk',sans-serif;font-size:22px;font-weight:800;margin-bottom:10px;letter-spacing:-0.3px">Cold Open Trainer</div>
-            <p style="font-size:14px;color:var(--muted2);line-height:1.75;margin-bottom:28px">You get dropped into a real situation — no prep, no context. Just handle it. The AI plays the other person and responds naturally. At the end you get scored.</p>
-            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:20px">
-              <div class="scenario-cat-btn" onclick="selectColdOpenCategory('networking')" data-cat="networking"
-                   style="--char-color:#38bdf8;background:rgba(56,189,248,0.06);border:1px solid rgba(56,189,248,0.2);
-                   border-radius:14px;padding:16px 12px;text-align:center;cursor:pointer;transition:all 0.22s">
-                <div class="cat-icon" style="color:#38bdf8;margin:0 auto 6px;filter:drop-shadow(0 0 8px #38bdf8)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.59 13.51l6.83 3.98"/><path d="M15.41 6.51l-6.82 3.98"/></svg></div>
-                <div style="font-family:'Space Grotesk',sans-serif;font-size:13px;font-weight:700;color:#f0f1f8">Networking</div>
-                <div style="font-size:10.5px;color:#6b7494;font-family:'DM Mono',monospace;margin-top:2px">Mixers & events</div>
-              </div>
-              <div class="scenario-cat-btn" onclick="selectColdOpenCategory('elevator')" data-cat="elevator"
-                   style="--char-color:#fbbf24;background:rgba(251,191,36,0.06);border:1px solid rgba(251,191,36,0.2);
-                   border-radius:14px;padding:16px 12px;text-align:center;cursor:pointer;transition:all 0.22s">
-                <div class="cat-icon" style="color:#fbbf24;margin:0 auto 6px;filter:drop-shadow(0 0 8px #fbbf24)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2"/><path d="M9 2h6"/></svg></div>
-                <div style="font-family:'Space Grotesk',sans-serif;font-size:13px;font-weight:700;color:#f0f1f8">Elevator Pitch</div>
-                <div style="font-size:10.5px;color:#6b7494;font-family:'DM Mono',monospace;margin-top:2px">60 seconds</div>
-              </div>
-              <div class="scenario-cat-btn" onclick="selectColdOpenCategory('interview')" data-cat="interview"
-                   style="--char-color:#c084fc;background:rgba(192,132,252,0.06);border:1px solid rgba(192,132,252,0.2);
-                   border-radius:14px;padding:16px 12px;text-align:center;cursor:pointer;transition:all 0.22s">
-                <div class="cat-icon" style="color:#c084fc;margin:0 auto 6px;filter:drop-shadow(0 0 8px #c084fc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/></svg></div>
-                <div style="font-family:'Space Grotesk',sans-serif;font-size:13px;font-weight:700;color:#f0f1f8">Interview</div>
-                <div style="font-size:10.5px;color:#6b7494;font-family:'DM Mono',monospace;margin-top:2px">First impression</div>
-              </div>
-              <div class="scenario-cat-btn" onclick="selectColdOpenCategory('social')" data-cat="social"
-                   style="--char-color:#f472b6;background:rgba(244,114,182,0.06);border:1px solid rgba(244,114,182,0.2);
-                   border-radius:14px;padding:16px 12px;text-align:center;cursor:pointer;transition:all 0.22s">
-                <div class="cat-icon" style="color:#f472b6;margin:0 auto 6px;filter:drop-shadow(0 0 8px #f472b6)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></div>
-                <div style="font-family:'Space Grotesk',sans-serif;font-size:13px;font-weight:700;color:#f0f1f8">Social</div>
-                <div style="font-size:10.5px;color:#6b7494;font-family:'DM Mono',monospace;margin-top:2px">Party & casual</div>
-              </div>
-              <div class="scenario-cat-btn" onclick="selectColdOpenCategory('leadership')" data-cat="leadership"
-                   style="--char-color:#2dd4a0;background:rgba(45,212,160,0.06);border:1px solid rgba(45,212,160,0.2);
-                   border-radius:14px;padding:16px 12px;text-align:center;cursor:pointer;transition:all 0.22s">
-                <div class="cat-icon" style="color:#2dd4a0;margin:0 auto 6px;filter:drop-shadow(0 0 8px #2dd4a0)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M16.24 7.76l-2.12 6.36-6.36 2.12 2.12-6.36 6.36-2.12z"/></svg></div>
-                <div style="font-family:'Space Grotesk',sans-serif;font-size:13px;font-weight:700;color:#f0f1f8">Leadership</div>
-                <div style="font-size:10.5px;color:#6b7494;font-family:'DM Mono',monospace;margin-top:2px">Team moment</div>
-              </div>
-              <div class="scenario-cat-btn" onclick="selectColdOpenCategory('sales')" data-cat="sales"
-                   style="--char-color:#fb923c;background:rgba(251,146,60,0.06);border:1px solid rgba(251,146,60,0.2);
-                   border-radius:14px;padding:16px 12px;text-align:center;cursor:pointer;transition:all 0.22s">
-                <div class="cat-icon" style="color:#fb923c;margin:0 auto 6px;filter:drop-shadow(0 0 8px #fb923c)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/></svg></div>
-                <div style="font-family:'Space Grotesk',sans-serif;font-size:13px;font-weight:700;color:#f0f1f8">Sales</div>
-                <div style="font-size:10.5px;color:#6b7494;font-family:'DM Mono',monospace;margin-top:2px">Cold outreach</div>
-              </div>
+          <div id="coldopen-setup" class="ds-setup">
+            <h3 class="ds-setup-label" id="coldopen-situation-label">Choose a situation</h3>
+            <div class="ds-option-grid" role="radiogroup" aria-labelledby="coldopen-situation-label">
+              <button type="button" class="scenario-cat-btn ds-option" role="radio" aria-checked="false" data-cat="networking" onclick="selectColdOpenCategory('networking')">
+                <span class="cat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.59 13.51l6.83 3.98"/><path d="M15.41 6.51l-6.82 3.98"/></svg></span>
+                <span class="ds-option-title">Networking</span>
+                <span class="ds-option-sub">Mixers & events</span>
+              </button>
+              <button type="button" class="scenario-cat-btn ds-option" role="radio" aria-checked="false" data-cat="elevator" onclick="selectColdOpenCategory('elevator')">
+                <span class="cat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2"/><path d="M9 2h6"/></svg></span>
+                <span class="ds-option-title">Elevator Pitch</span>
+                <span class="ds-option-sub">60 seconds</span>
+              </button>
+              <button type="button" class="scenario-cat-btn ds-option" role="radio" aria-checked="false" data-cat="interview" onclick="selectColdOpenCategory('interview')">
+                <span class="cat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/></svg></span>
+                <span class="ds-option-title">Interview</span>
+                <span class="ds-option-sub">First impression</span>
+              </button>
+              <button type="button" class="scenario-cat-btn ds-option" role="radio" aria-checked="false" data-cat="social" onclick="selectColdOpenCategory('social')">
+                <span class="cat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></span>
+                <span class="ds-option-title">Social</span>
+                <span class="ds-option-sub">Party & casual</span>
+              </button>
+              <button type="button" class="scenario-cat-btn ds-option" role="radio" aria-checked="false" data-cat="leadership" onclick="selectColdOpenCategory('leadership')">
+                <span class="cat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M16.24 7.76l-2.12 6.36-6.36 2.12 2.12-6.36 6.36-2.12z"/></svg></span>
+                <span class="ds-option-title">Leadership</span>
+                <span class="ds-option-sub">Team moment</span>
+              </button>
+              <button type="button" class="scenario-cat-btn ds-option" role="radio" aria-checked="false" data-cat="sales" onclick="selectColdOpenCategory('sales')">
+                <span class="cat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/></svg></span>
+                <span class="ds-option-title">Sales</span>
+                <span class="ds-option-sub">Cold outreach</span>
+              </button>
             </div>
-            <div id="coldopen-character-display" style="margin-bottom:20px"></div>
-            <button class="btn-primary" onclick="startColdOpen()" style="max-width:200px">Drop Me In</button>
+            <div id="coldopen-character-display"></div>
+            <div class="ds-setup-actions">
+              <button class="btn-primary" onclick="startColdOpen()">Drop me in</button>
+              <span class="ds-setup-hint">Uses your microphone.</span>
+            </div>
           </div>
           <div id="coldopen-live" style="display:none">
             <div id="co-live-chat" style="display:grid;grid-template-columns:1fr 360px;gap:20px;align-items:start">
@@ -4309,43 +4298,32 @@ h1, h2, h3 {
           <p>Customize every aspect of how Conver coaches, speaks, analyzes, and remembers you.</p>
         </div>
         <div style="display:flex;flex-direction:column;gap:16px;max-width:820px;margin:0 auto">
-        <div class="panel" style="display:flex;gap:8px;flex-wrap:wrap;padding:14px 16px">
-          <button class="btn-ghost" onclick="navTo('briefing')" style="width:auto;padding:7px 14px;font-size:12px">Briefing</button>
-          <button class="btn-ghost" onclick="navTo('profiles')" style="width:auto;padding:7px 14px;font-size:12px">AI Profiles</button>
-          <button class="btn-ghost" onclick="navTo('contact')" style="width:auto;padding:7px 14px;font-size:12px">Help</button>
-        </div>
-        <div class="panel" style="display:flex;align-items:center;gap:18px;padding:22px">
-          <div style="position:relative;flex-shrink:0">
-            <div id="sp-avatar" style="width:72px;height:72px;border-radius:50%;background:var(--g-brand);display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:800;color:#fff;font-family:'Space Grotesk',sans-serif;background-size:cover;background-position:center;overflow:hidden">?</div>
-            <button onclick="document.getElementById('avatar-file-input').click()" title="Change photo" style="position:absolute;bottom:-2px;right:-2px;width:26px;height:26px;border-radius:50%;background:var(--s2,#0e1028);border:1px solid var(--border2);color:var(--text);cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
-            <input type="file" id="avatar-file-input" accept="image/*" style="display:none" onchange="handleAvatarUpload(event)"/>
+        <div class="panel ds-profile">
+          <div class="ds-profile-avatar-wrap">
+            <div id="sp-avatar" class="ds-avatar-lg" aria-hidden="true">?</div>
+            <button type="button" class="ds-avatar-edit" onclick="document.getElementById('avatar-file-input').click()" aria-label="Change profile photo" title="Change profile photo"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+            <input type="file" id="avatar-file-input" accept="image/*" hidden onchange="handleAvatarUpload(event)" aria-label="Upload profile photo"/>
           </div>
-          <div style="flex:1;min-width:0">
-            <div id="sp-profile-name" style="font-family:'Space Grotesk',sans-serif;font-size:18px;font-weight:700;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Your Account</div>
-            <div id="sp-profile-email" style="font-size:13px;color:var(--muted2);font-family:'DM Mono',monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">—</div>
-            <div id="sp-profile-joined" style="font-size:11.5px;color:var(--muted);margin-top:4px">Member since —</div>
+          <div class="ds-profile-text">
+            <div id="sp-profile-name" class="ds-profile-name">Your Account</div>
+            <div id="sp-profile-email" class="ds-profile-meta">—</div>
+            <div id="sp-profile-joined" class="ds-profile-meta ds-profile-joined">Member since —</div>
           </div>
-          <button onclick="removeAvatarPhoto()" id="sp-remove-avatar-btn" class="btn-ghost hidden" style="width:auto;padding:6px 12px;font-size:11.5px;flex-shrink:0">Remove photo</button>
+          <button type="button" onclick="removeAvatarPhoto()" id="sp-remove-avatar-btn" class="btn-ghost hidden ds-profile-remove">Remove photo</button>
         </div>
 
-        <div class="panel" style="display:flex;padding:18px 8px;text-align:center">
-          <div style="flex:1;border-right:1px solid var(--border)">
-            <div id="sp-stat-level" style="font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:800;color:var(--accent3)">1</div>
-            <div style="font-size:11px;color:var(--muted2);margin-top:2px">Level</div>
-          </div>
-          <div style="flex:1;border-right:1px solid var(--border)">
-            <div id="sp-stat-xp" style="font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:800;color:var(--accent2)">0</div>
-            <div style="font-size:11px;color:var(--muted2);margin-top:2px">XP</div>
-          </div>
-          <div style="flex:1;border-right:1px solid var(--border)">
-            <div id="sp-stat-sessions" style="font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:800;color:var(--green)">0</div>
-            <div style="font-size:11px;color:var(--muted2);margin-top:2px">Sessions</div>
-          </div>
-          <div style="flex:1">
-            <div id="sp-stat-streak" style="font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:800;color:var(--amber)">0</div>
-            <div style="font-size:11px;color:var(--muted2);margin-top:2px">Day Streak</div>
-          </div>
-        </div>
+        <dl class="panel ds-stat-row" aria-label="Your progress">
+          <div><dt>Level</dt><dd id="sp-stat-level">1</dd></div>
+          <div><dt>XP</dt><dd id="sp-stat-xp">0</dd></div>
+          <div><dt>Sessions</dt><dd id="sp-stat-sessions">0</dd></div>
+          <div><dt>Day streak</dt><dd id="sp-stat-streak">0</dd></div>
+        </dl>
+
+        <nav class="ds-quick-links" aria-label="Related pages">
+          <button type="button" class="ds-link-btn" onclick="navTo('briefing')">Briefing</button>
+          <button type="button" class="ds-link-btn" onclick="navTo('profiles')">Coach profiles</button>
+          <button type="button" class="ds-link-btn" onclick="navTo('contact')">Help &amp; feedback</button>
+        </nav>
 
             <div class="panel">
               <div class="settings-section-title">Personal</div>
@@ -7489,23 +7467,22 @@ function setScenarioCharSpeaking(category, speaking) {
 function renderCoachProfiles() {
   const grid = document.getElementById('coach-profiles-grid');
   if (!grid) return;
-  grid.innerHTML = Object.entries(COACH_DATA).map(([name, coach], i) => `
-    <div class="coach-profile-card ${coach.cssClass} ${S.coach === name ? 'selected' : ''}"
-         style="animation-delay:${i*60}ms"
-         onclick="selectCoach('${name}')">
-      ${createCoachAvatar(name, 'md', false)}
-      <div class="coach-avatar-name" style="position:relative;z-index:1">${coach.title}</div>
-      <div class="coach-avatar-role" style="position:relative;z-index:1">${coach.subtitle}</div>
-      <p class="coach-profile-desc">${coach.desc}</p>
-      <div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center;position:relative;z-index:1">
-        ${coach.traits.map(t => `<span class="coach-profile-trait">${t}</span>`).join('')}
-      </div>
-      <div style="font-size:10.5px;color:var(--muted);font-family:'DM Mono',monospace;position:relative;z-index:1">
-        Voice: ${coach.voice}
-      </div>
-      ${S.coach === name ? '<div style="font-size:11px;color:var(--green);font-family:\'DM Mono\',monospace;position:relative;z-index:1">✓ Active Coach</div>' : ''}
-    </div>
-  `).join('');
+  grid.innerHTML = Object.entries(COACH_DATA).map(([name, coach]) => {
+    const active = S.coach === name;
+    return `
+    <button type="button" class="coach-profile-card ds-coach-card ${coach.cssClass} ${active ? 'selected' : ''}"
+         aria-pressed="${active}" onclick="selectCoach('${name}')">
+      <span class="ds-coach-art" aria-hidden="true">${createCoachAvatar(name, 'md', false)}</span>
+      <span class="ds-coach-head">
+        <span class="ds-coach-name">${escHtml(coach.title)}</span>
+        <span class="ds-coach-role">${escHtml(coach.subtitle)}</span>
+      </span>
+      ${active ? '<span class="ds-coach-active">Your coach</span>' : ''}
+      <span class="ds-coach-desc">${escHtml(coach.desc)}</span>
+      <span class="ds-coach-traits">${coach.traits.map(t => escHtml(t)).join(' · ')}</span>
+      <span class="ds-coach-voice">Voice: ${escHtml(coach.voice)}</span>
+    </button>`;
+  }).join('');
 }
 
 function selectCoach(name) {
@@ -8326,6 +8303,13 @@ CRITICAL: Never use asterisks for actions or stage directions. Never write thing
     const newSession={scenario:S.scenario,coach:S.coach,question,text,analysis:a,time:new Date()};
     S.history.unshift(newSession);
     if(S.autosave !== false) saveSessionToCloud(newSession);
+    // The daily challenge counts as done once an answer to it is scored, not
+    // when the user merely opens it.
+    if (dailyChallenge && !dailyCompleted && question && question === String(dailyChallenge.question || '').trim()) {
+      dailyCompleted = true;
+      try { localStorage.setItem('conver_daily_done_' + tzDateKey(), 'true'); } catch(e) {}
+      try { displayDailyChallenge(); } catch(e) {}
+    }
     saveUserData();
     updateChips();updateConverScore();renderResults(a,text,xpEarned);
     if(fillerData.count>0){showToast('',`${fillerData.count} filler word${fillerData.count>1?'s':''} detected: ${fillerData.found.slice(0,3).join(', ')}`);}
@@ -9401,7 +9385,7 @@ function displayDailyChallenge() {
   if (dailyCompleted) {
     document.getElementById('daily-practice-btn').textContent = '✓ Completed';
     document.getElementById('daily-practice-btn').disabled = true;
-    document.getElementById('daily-completed-area').innerHTML = `<div class="daily-completed"><div style="font-size:24px;margin-bottom:8px"></div><div style="font-family:'Space Grotesk',sans-serif;font-weight:700;color:var(--green)">Challenge Complete!</div><div style="font-size:13px;color:var(--muted2);margin-top:4px">Come back tomorrow for a new one.</div></div>`;
+    document.getElementById('daily-completed-area').innerHTML = `<div class="daily-completed" role="status"><div class="daily-completed-title">Challenge complete</div><div class="daily-completed-sub">A new one arrives tomorrow.</div></div>`;
   }
   const weakSpots = getWeakSpots();
   renderDailyFocus(weakSpots);
@@ -9433,9 +9417,6 @@ function startDailyChallenge() {
     });
     return;
   }
-  const today = tzDateKey();
-  localStorage.setItem('conver_daily_done_' + today, 'true');
-  dailyCompleted = true;
   navTo('practice');
   switchPracticeTab('practice'); // same fix as practiceQBQuestion() — see its comment
   setTimeout(() => {
@@ -10690,9 +10671,13 @@ function updateAccountDisplay() {
   const nameEl = document.getElementById('sp-profile-name');
   if (nameEl) nameEl.textContent = S.userName || currentUser?.email?.split('@')[0] || 'Your Account';
   const profEmailEl = document.getElementById('sp-profile-email');
-  if (profEmailEl) profEmailEl.textContent = currentUser?.email || 'Not signed in';
+  const guest = typeof isGuestMode !== 'undefined' && isGuestMode;
+  if (profEmailEl) profEmailEl.textContent = guest ? 'Guest session · progress is not saved' : (currentUser?.email || 'Not signed in');
   const profJoinedEl = document.getElementById('sp-profile-joined');
-  if (profJoinedEl) profJoinedEl.textContent = joinedStr ? ('Member since ' + joinedStr) : 'Member since —';
+  if (profJoinedEl) {
+    profJoinedEl.textContent = joinedStr ? ('Member since ' + joinedStr) : '';
+    profJoinedEl.hidden = !joinedStr;
+  }
 
   const levelEl = document.getElementById('sp-stat-level');
   if (levelEl) levelEl.textContent = getLevelFromXP(S.xp || 0);
@@ -11134,9 +11119,8 @@ function selectColdOpenCategory(cat) {
   // Highlight selected button
   document.querySelectorAll('.scenario-cat-btn').forEach(b => {
     const isSelected = b.dataset.cat === cat;
-    b.style.transform = isSelected ? 'translateY(-2px) scale(1.03)' : '';
-    b.style.boxShadow = isSelected ? `0 8px 24px rgba(0,0,0,0.3)` : '';
-    b.style.borderWidth = isSelected ? '2px' : '1px';
+    b.classList.toggle('active', isSelected);
+    b.setAttribute('aria-checked', isSelected ? 'true' : 'false');
   });
   // Show character preview
   const charContainer = document.getElementById('coldopen-character-display');

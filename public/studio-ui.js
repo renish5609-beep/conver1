@@ -112,6 +112,9 @@
   const selector = '.coach-profile-card,.sc-card,.accent-swatch,.hg-card';
   function enhance(element) {
     if (!element.matches(selector)) return;
+    // Elements that already declare their own semantics (the scenario radio
+    // groups) manage role, state and keyboard handling themselves.
+    if (element.getAttribute('role') && element.getAttribute('role') !== 'button') return;
     element.setAttribute('role', 'button');
     element.tabIndex = 0;
     if (element.matches('.coach-profile-card,.sc-card,.accent-swatch')) {
@@ -121,7 +124,7 @@
   }
   document.querySelectorAll(selector).forEach(enhance);
   document.addEventListener('keydown', event => {
-    if ((event.key !== 'Enter' && event.key !== ' ') || !event.target.matches(selector)) return;
+    if (event.defaultPrevented || (event.key !== 'Enter' && event.key !== ' ') || !event.target.matches(selector)) return;
     event.preventDefault();
     event.target.click();
   });
