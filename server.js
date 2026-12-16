@@ -338,14 +338,28 @@ app.get('/api/user/stats', requireAuth, async (req, res) => {
   res.json({ stats: data || null });
 });
 
+const STATS_COUNTERS = new Set(['total_sessions', 'streak', 'xp']);
+const STATS_COLUMNS = new Set([...STATS_COUNTERS, 'conver_score', 'skills', 'scores_clarity', 'scores_confidence',
+  'scores_persuasion', 'briefing', 'selected_coach', 'coach_notes', 'daily_data', 'settings']);
 app.post('/api/user/stats', requireAuth, async (req, res) => {
   const { stats, allowDecrease } = req.body || {};
   if (stats !== undefined && (typeof stats !== 'object' || Array.isArray(stats) || stats === null)) {
     return res.status(400).json({ error: 'stats must be an object' });
   }
+  // Only the columns the app writes are accepted; counters must be
+  // non-negative 32-bit integers (the column type), so a crafted payload
+  // cannot write unknown columns or fail the upsert with an overflow.
+  const clean = {};
+  for (const [k, v] of Object.entries(stats || {})) {
+    if (!STATS_COLUMNS.has(k)) continue;
+    if (STATS_COUNTERS.has(k) && !(Number.isInteger(v) && v >= 0 && v <= 2147483647)) {
+      return res.status(400).json({ error: `${k} must be a non-negative integer` });
+    }
+    clean[k] = v;
+  }
   // Server-owned fields go last so a client payload can never redirect the
   // write to another account's row.
-  const payload = { ...(stats || {}), user_id: req.user.id, updated_at: new Date().toISOString() };
+  const payload = { ...clean, user_id: req.user.id, updated_at: new Date().toISOString() };
   // A stale tab can hold lower counters; never let an ordinary save regress
   // total_sessions, xp, or (same-day) streak. Clear History / Reset XP opt
   // out with allowDecrease.

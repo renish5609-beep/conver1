@@ -72,6 +72,18 @@ async function check(name, fn) {
       assert.equal(up.row.user_id, 'user-a');
       assert.equal(up.row.xp, 5);
     });
+    await check('stats upsert keeps only known columns and rejects bad counters', async () => {
+      s.clear();
+      const r = await s.req('POST', '/api/user/stats', { token: 'token-a', body: { stats: { xp: 12, streak: 2, is_admin: true, updated_at: '1999-01-01' }, allowDecrease: true } });
+      assert.equal(r.status, 200);
+      const up = s.calls().find(c => c.table === 'user_stats' && c.action === 'upsert');
+      assert.equal(up.row.is_admin, undefined);
+      assert.notEqual(up.row.updated_at, '1999-01-01');
+      assert.equal(up.row.xp, 12);
+      for (const xp of [-1, 1.5, '9', 2 ** 31, null]) {
+        assert.equal((await s.req('POST', '/api/user/stats', { token: 'token-a', body: { stats: { xp } } })).status, 400, `xp=${xp}`);
+      }
+    });
     await check('session insert is filed under the caller and drops a client id', async () => {
       s.clear();
       const r = await s.req('POST', '/api/user/session', { token: 'token-b', body: { session: { user_id: 'user-a', id: 99, mode: 'practice', score: 7 } } });

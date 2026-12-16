@@ -12613,9 +12613,10 @@ async function saveUserData(allowDecrease) {
       body: JSON.stringify({
         allowDecrease: !!allowDecrease,
         stats: {
-          total_sessions: S.sessions,
-          streak: S.streak,
-          xp: S.xp || 0,
+          // The server accepts only non-negative integers for the counters.
+          total_sessions: Math.max(0, Math.round(S.sessions || 0)),
+          streak: Math.max(0, Math.round(S.streak || 0)),
+          xp: Math.max(0, Math.round(S.xp || 0)),
           conver_score: calcConverScore(),
           skills: {
             clarity: S.skills.clarity,

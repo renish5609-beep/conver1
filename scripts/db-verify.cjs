@@ -159,6 +159,17 @@ const { check, summary } = runner();
       assert.equal(psql(db, `select count(*) from public.sessions where user_id = '${B}'`), '2', 'the other user\'s rows survive');
     });
 
+    await check('a save still in flight after deletion cannot recreate the account\'s data', async () => {
+      // The server's stats route re-creates a missing profile once (23503 self-heal);
+      // after deletion that, and every direct write, must fail on the auth.users key.
+      for (const sql of [
+        `insert into public.profiles (id, email) values ('${A}', 'a@example.test')`,
+        `insert into public.user_stats (user_id, xp) values ('${A}', 10)`,
+        `insert into public.sessions (user_id, scenario, clarity) values ('${A}', 'Interview', 7)`,
+      ]) assert.match(psql(db, sql, { expectError: true }), /foreign key/);
+      assert.equal(psql(db, `select count(*) from public.profiles where id = '${A}'`), '0');
+    });
+
     // A database shaped like the original (NOT NULL skill columns, rows
     // that already hold 5s): migrating must keep every value.
     const legacy = freshDb('conver_legacy');
