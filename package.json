@@ -16,6 +16,7 @@
     "test:accessibility": "node scripts/run-tests.cjs accessibility",
     "check": "node scripts/run-tests.cjs all",
     "config:check": "node scripts/diagnose-config.cjs",
+    "test:live:ai": "node scripts/ai-live-check.cjs --live",
     "speech-engines:plan": "node scripts/provision-speech-engines.cjs"
   },
   "dependencies": {

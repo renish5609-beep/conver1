@@ -139,7 +139,7 @@ Nothing was applied to any real database. The production schema was not guessed.
 
 | Service | Configured | Mock-tested | Live-tested | Release-ready | Remaining actions |
 | --- | --- | --- | --- | --- | --- |
-| Anthropic (feedback, coach and voice replies) | Yes: `lib/ai.js`; model and effort come from env vars | Yes: 13+ checks against a local fake API (errors, timeouts, budget, refusals, streaming, abort) | **No**: no key here | After one live call | Key in Render (checklist 2); choose model and budget (14); key in this cloud environment for a live check (3) |
+| Anthropic (feedback, coach and voice replies) | Yes: `lib/ai.js`; model and effort come from env vars | Yes: 13+ checks against a local fake API (errors, timeouts, budget, refusals, streaming, abort) | **No**: no key here. `npm run test:live:ai` is ready (self-tested against the fake API) | After `npm run test:live:ai` passes | Key in Render (checklist 2); choose model and budget (14); key in this cloud environment, then `npm run test:live:ai` (3) |
 | Supabase Auth | Yes: per environment, via `/api/config.js` | Yes: sign-in and recovery limits, redirect, reset form, expired link, deletion | **No**: the project does not resolve | No | Restore or recreate the project (1); redirect URLs (16) |
 | Supabase database | Yes: `supabase/migrations` | Yes: real PostgreSQL 16 with RLS (11 checks) | **No** | No | Compare with `verify_schema.sql`, then apply, staging first (15) |
 | ElevenLabs text-to-speech | Yes | Yes: stubbed endpoint; timeout; 503 when not configured | No (not authorised) | Code-reviewed | One controlled live check, if you authorise it (6) |
