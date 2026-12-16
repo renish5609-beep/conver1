@@ -3309,7 +3309,7 @@ h1, h2, h3 {
 <!-- AUTH SCREEN -->
 <div class="auth-screen hidden" id="auth-screen">
   <aside class="studio-auth-story" aria-label="Welcome to Conver">
-    <div><a class="studio-auth-home" href="/">← Back to Conver</a><small>YOUR VOICE HAS PLACES TO GO.</small><h2>A little practice.<br>A different<br><em>presence.</em></h2></div>
+    <div><a class="studio-auth-home" href="/">← Back to Conver</a><small>YOUR VOICE HAS PLACES TO GO.</small><h2>A little practice.<br>A different<br> <em>presence.</em></h2></div>
     <div class="studio-auth-art" aria-hidden="true"><div></div><div></div></div>
     <p>For the interview. The big idea.<br>The moment that matters.</p>
   </aside>
@@ -3344,12 +3344,12 @@ h1, h2, h3 {
       <div id="signin-error" class="auth-error hidden"></div>
       <div id="signin-success" class="auth-success hidden"></div>
       <label class="auth-label" for="signin-email">Email</label>
-      <input type="email" id="signin-email" class="auth-input" placeholder="your@email.com" onkeydown="if(event.key==='Enter')signIn()"/>
+      <input type="email" id="signin-email" class="auth-input" autocomplete="email" inputmode="email" placeholder="your@email.com" onkeydown="if(event.key==='Enter')signIn()"/>
       <label class="auth-label" for="signin-password">Password</label>
-      <input type="password" id="signin-password" class="auth-input" placeholder="••••••••" onkeydown="if(event.key==='Enter')signIn()"/>
+      <input type="password" id="signin-password" class="auth-input" autocomplete="current-password" placeholder="••••••••" onkeydown="if(event.key==='Enter')signIn()"/>
       <button class="auth-btn" id="signin-btn" onclick="signIn()">Sign In</button>
-      <div class="auth-link">Don't have an account? <a onclick="showView('signup')">Sign up free</a></div>
-      <div class="auth-link"><a onclick="showForgotPassword()" style="font-size:11px;color:var(--muted)">Forgot password?</a></div>
+      <div class="auth-link">Don't have an account? <button type="button" class="auth-link-btn" onclick="showView('signup')">Sign up free</button></div>
+      <div class="auth-link"><button type="button" class="auth-link-btn auth-link-quiet" onclick="showForgotPassword()">Forgot password?</button></div>
     </div>
 
     <!-- SIGN UP VIEW -->
@@ -3363,7 +3363,7 @@ h1, h2, h3 {
       <label class="auth-label" for="signup-password">Password <span style="color:var(--muted);font-size:10px;font-weight:400">(min 6 characters)</span></label>
       <input type="password" id="signup-password" class="auth-input" placeholder="Create a password" onkeydown="if(event.key==='Enter')signUp()"/>
       <button class="auth-btn" id="signup-btn" onclick="signUp()">Create Account</button>
-      <div class="auth-link">Already have an account? <a onclick="showView('signin')">Sign in</a></div>
+      <div class="auth-link">Already have an account? <button type="button" class="auth-link-btn" onclick="showView('signin')">Sign in</button></div>
       <div style="font-size:10.5px;color:var(--muted);text-align:center;margin-top:12px;line-height:1.6">
         By signing up you agree to our <a href="/terms.html" target="_blank" style="color:var(--accent3)">Terms</a> and <a href="/privacy.html" target="_blank" style="color:var(--accent3)">Privacy Policy</a>
       </div>
@@ -4708,7 +4708,7 @@ h1, h2, h3 {
           <a href="/privacy.html" target="_blank">Privacy Policy</a>
           <a href="/terms.html" target="_blank">Terms of Service</a>
           <a href="/cookies.html" target="_blank">Cookie Policy</a>
-          <a onclick="navTo('contact')" style="cursor:pointer">Help &amp; Contact</a>
+          <a href="#" onclick="event.preventDefault();navTo('contact')">Help &amp; Contact</a>
           <span style="color:var(--border2)">·</span>
           <span>© 2026 Conver. All rights reserved.</span>
         </div>
@@ -11974,12 +11974,11 @@ async function signIn() {
         setAuthError('signin', '');
         const errEl = document.getElementById('signin-error');
         if (errEl) {
-          errEl.innerHTML = `
-            Email not verified yet.
-            <a onclick="resendVerificationEmail('${email}')" style="color:var(--accent3);cursor:pointer;margin-left:6px">
-              Resend verification email →
-            </a>
-          `;
+          // The address goes through a closure, not into inline JS: an
+          // email containing a quote used to break (or inject into) the handler.
+          errEl.innerHTML = `Email not verified yet. <button type="button" class="auth-link-btn" id="signin-resend-btn">Resend verification email</button>`;
+          const resend = document.getElementById('signin-resend-btn');
+          if (resend) resend.addEventListener('click', () => resendVerificationEmail(email));
           errEl.classList.remove('hidden');
         }
       } else {
@@ -12061,24 +12060,16 @@ function showVerificationPending(email) {
   const authBox = document.querySelector('.auth-box');
   if (!authBox) return;
   authBox.innerHTML = `
-    <div style="text-align:center;padding:20px 0">
-      <div style="font-size:48px;margin-bottom:16px"></div>
-      <div style="font-family:'Italiana',serif;font-size:28px;color:var(--text);margin-bottom:8px">Check your email</div>
-      <p style="font-size:14px;color:var(--muted2);line-height:1.75;margin-bottom:24px">
-        We sent a verification link to
-        <strong style="color:var(--accent3)">${email}</strong><br><br>
-        Click the link in the email to activate your account. Check your spam folder if you don't see it.
-      </p>
-      <div style="padding:14px 18px;background:rgba(124,111,255,0.08);border:1px solid var(--border3);border-radius:10px;margin-bottom:20px;font-size:13px;color:var(--muted2)">
-        Link expires in 24 hours.
-      </div>
-      <button class="btn-ghost" onclick="resendVerificationEmail('${email}')" id="resend-btn" style="margin-bottom:12px">
-        Resend verification email
-      </button>
-      <br>
-      <a onclick="location.reload()" style="font-size:13px;color:var(--muted);cursor:pointer">Back to sign in</a>
+    <div class="ds-verify">
+      <h1 class="auth-title">Check your email</h1>
+      <p class="auth-sub">We sent a verification link to <strong>${escHtml(email)}</strong>. Open it to activate your account; check your spam folder if it isn't in your inbox.</p>
+      <p class="ds-verify-note">The link expires in 24 hours.</p>
+      <button type="button" class="btn-ghost" id="resend-btn">Resend verification email</button>
+      <button type="button" class="auth-link-btn" id="verify-back-btn">Back to sign in</button>
     </div>
   `;
+  document.getElementById('resend-btn')?.addEventListener('click', () => resendVerificationEmail(email));
+  document.getElementById('verify-back-btn')?.addEventListener('click', () => location.reload());
 }
 
 async function resendVerificationEmail(email) {
