@@ -1,5 +1,7 @@
 # Conver Studio integration — preview review required
 
+> Historical note. This file describes the earlier `ui/conver-studio-redesign` work. The later refinement on `claude/quirky-cori-vukvbf` replaced the plasma layer with `public/conver-ds.css` and made the backend start without `ELEVENLABS_API_KEY`. See `CONVER_REFINEMENT_REPORT.md` for the current state and test commands.
+
 Branch: `ui/conver-studio-redesign`.
 Functionality baseline: `56d4b025609047386bc3acb3996090ee47c78f74`.
 

@@ -1794,3 +1794,11 @@ html body .hold-btn.processing::before { background: var(--ds-text-3); }
 @media (max-width: 760px) {
   html body .studio-connected #co-live-chat { grid-template-columns: minmax(0, 1fr) !important; }
 }
+
+/* ── Contrast floor for older layers' muted text (axe: WCAG 1.4.3) ─────────
+   The concept/studio layers hard-code greys between 2.6:1 and 4.4:1. Restate
+   them with the tertiary text token (5.3:1 on white, 4.8:1 on paper); the
+   beige launch card needs the secondary token to clear 4.5:1. */
+html body .studio-overview .at-launch:not(.at-launch-dark) :is(.at-launch-desc, .at-launch-bottom) { color: var(--ds-text-3) !important; }
+html body .studio-overview .at-launch.at-launch-peach:not(.at-launch-dark) :is(.at-launch-desc, .at-launch-bottom) { color: var(--ds-text-2) !important; }
+html body .setting-info p { color: var(--ds-text-3) !important; }

@@ -3396,8 +3396,9 @@ h1, h2, h3 {
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
         <span class="feedback-btn-label">Feedback</span>
       </button>
-      <div class="user-menu user-btn" id="user-menu-btn" role="button" tabindex="0" aria-label="Account and settings" onclick="toggleUserMenu()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleUserMenu();}">
-        <div class="user-avatar" id="user-avatar">?</div>
+      <div class="user-menu user-btn" id="user-menu-btn" role="button" tabindex="0" aria-haspopup="menu" aria-labelledby="user-email-display user-menu-hint" onclick="toggleUserMenu()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleUserMenu();}">
+        <div class="user-avatar" id="user-avatar" aria-hidden="true">?</div>
+        <span id="user-menu-hint" hidden>Account and settings</span>
         <div class="user-email" id="user-email-display" style="font-size:12px;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Not signed in</div>
       </div>
     </div>
@@ -3516,7 +3517,7 @@ h1, h2, h3 {
           <div class="panel" style="margin-bottom:16px">
             <div class="panel-title">Generate a Question</div>
             <div class="form-group">
-              <label>Difficulty</label>
+              <label for="wu-difficulty">Difficulty</label>
               <select id="wu-difficulty"><option value="warm">Warm — build confidence</option><option value="standard" selected>Standard — realistic</option><option value="hard">Hard — pressure test</option></select>
             </div>
             <button class="btn-primary" id="warmup-btn" onclick="generateVoiceWarmup()">Get My Question</button>
@@ -3623,7 +3624,7 @@ h1, h2, h3 {
             <div class="panel">
               <div class="panel-title">Your Response</div>
               <div class="form-group"><label>Question / Context <span style="color:var(--muted)">(optional)</span></label><input type="text" id="p-question" placeholder="e.g. Tell me about yourself..."/></div>
-              <div class="form-group"><label>Your Response Draft</label><textarea id="p-text" placeholder="Type or paste what you'd say here..."></textarea></div>
+              <div class="form-group"><label for="p-text">Your Response Draft</label><textarea id="p-text" placeholder="Type or paste what you'd say here..."></textarea></div>
               <button class="btn-primary" id="analyze-btn" onclick="analyzeResponse()">Analyze Response</button>
             </div>
           </div>
@@ -4268,9 +4269,9 @@ h1, h2, h3 {
         <div class="ds-two-col" style="display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start">
           <div class="panel">
             <div class="panel-title">Session Context</div>
-            <div class="form-group"><label>What are you preparing for?</label><input type="text" id="b-preparing" placeholder="e.g. Google PM interview Thursday"/></div>
-            <div class="form-group"><label>Your role / background</label><input type="text" id="b-role" placeholder="e.g. 5 years product, B2B SaaS"/></div>
-            <div class="form-group"><label>What do you want to improve?</label><textarea id="b-improve" style="min-height:90px" placeholder="e.g. I over-explain under pressure..."></textarea></div>
+            <div class="form-group"><label for="b-preparing">What are you preparing for?</label><input type="text" id="b-preparing" placeholder="e.g. Google PM interview Thursday"/></div>
+            <div class="form-group"><label for="b-role">Your role / background</label><input type="text" id="b-role" placeholder="e.g. 5 years product, B2B SaaS"/></div>
+            <div class="form-group"><label for="b-improve">What do you want to improve?</label><textarea id="b-improve" style="min-height:90px" placeholder="e.g. I over-explain under pressure..."></textarea></div>
             <button class="btn-primary" onclick="saveBriefing()">Save Briefing</button>
           </div>
           <div class="panel"><div class="panel-title">Saved Briefing</div><div id="briefing-display"><p class="ds-muted-note">Nothing saved yet. What you save here is added to every analysis, warmup and conversation.</p></div></div>
@@ -4642,15 +4643,15 @@ h1, h2, h3 {
 
             <div style="display:flex;flex-direction:column;gap:14px" id="contact-form">
               <div>
-                <label style="font-size:12px;color:var(--muted2);font-family:'DM Mono',monospace;text-transform:uppercase;letter-spacing:1px;display:block;margin-bottom:6px">Your Name *</label>
+                <label for="cf-name" style="font-size:12px;color:var(--muted2);font-family:'DM Mono',monospace;text-transform:uppercase;letter-spacing:1px;display:block;margin-bottom:6px">Your Name *</label>
                 <input type="text" id="cf-name" placeholder="First and last name" style="width:100%" maxlength="100"/>
               </div>
               <div>
-                <label style="font-size:12px;color:var(--muted2);font-family:'DM Mono',monospace;text-transform:uppercase;letter-spacing:1px;display:block;margin-bottom:6px">Your Email *</label>
+                <label for="cf-email" style="font-size:12px;color:var(--muted2);font-family:'DM Mono',monospace;text-transform:uppercase;letter-spacing:1px;display:block;margin-bottom:6px">Your Email *</label>
                 <input type="email" id="cf-email" placeholder="your@email.com" style="width:100%" maxlength="200"/>
               </div>
               <div>
-                <label style="font-size:12px;color:var(--muted2);font-family:'DM Mono',monospace;text-transform:uppercase;letter-spacing:1px;display:block;margin-bottom:6px">Topic</label>
+                <label for="cf-topic" style="font-size:12px;color:var(--muted2);font-family:'DM Mono',monospace;text-transform:uppercase;letter-spacing:1px;display:block;margin-bottom:6px">Topic</label>
                 <select id="cf-topic" style="width:100%">
                   <option value="General Question">General Question</option>
                   <option value="Bug Report">Bug Report</option>
@@ -4663,7 +4664,7 @@ h1, h2, h3 {
                 </select>
               </div>
               <div>
-                <label style="font-size:12px;color:var(--muted2);font-family:'DM Mono',monospace;text-transform:uppercase;letter-spacing:1px;display:block;margin-bottom:6px">Message *</label>
+                <label for="cf-message" style="font-size:12px;color:var(--muted2);font-family:'DM Mono',monospace;text-transform:uppercase;letter-spacing:1px;display:block;margin-bottom:6px">Message *</label>
                 <textarea id="cf-message" placeholder="Describe your question or issue in detail..." rows="5" style="width:100%;resize:vertical" maxlength="2000"></textarea>
                 <div style="text-align:right;font-size:10.5px;color:var(--muted);font-family:'DM Mono',monospace;margin-top:4px">
                   <span id="cf-char-count">0</span> / 2000

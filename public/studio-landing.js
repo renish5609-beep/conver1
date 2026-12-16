@@ -45,6 +45,9 @@
  document.body.append(layer);
  const status=layer.querySelector('small');
  document.addEventListener('click',event=>{const link=event.target.closest('a[href]');if(!link||event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey||link.target||link.hasAttribute('download'))return;const raw=link.getAttribute('href');if(!raw||raw.startsWith('#')||raw.startsWith('mailto:')||raw.startsWith('tel:'))return;const url=new URL(link.href,location.href);if(url.origin!==location.origin||url.href===location.href)return;event.preventDefault();status.textContent=url.pathname==='/app'?'OPENING SIGN IN':'OPENING DETAILS';layer.classList.add('active');layer.setAttribute('aria-hidden','false');setTimeout(()=>location.assign(url.href),390);},true);
+ // Coming Back restores this page from the back/forward cache with the
+ // overlay still up; clear it so the page is usable again.
+ addEventListener('pageshow',()=>{layer.classList.remove('active');layer.setAttribute('aria-hidden','true');});
 })();
 
 (()=>{

@@ -77,15 +77,15 @@ textarea { resize: vertical; }
 
       <div id="contact-form">
         <div class="field">
-          <label>Your Name *</label>
+          <label for="cf-name">Your Name *</label>
           <input type="text" id="cf-name" placeholder="First and last name" maxlength="100"/>
         </div>
         <div class="field">
-          <label>Your Email *</label>
+          <label for="cf-email">Your Email *</label>
           <input type="email" id="cf-email" placeholder="your@email.com" maxlength="200"/>
         </div>
         <div class="field">
-          <label>Topic</label>
+          <label for="cf-topic">Topic</label>
           <select id="cf-topic">
             <option value="General Question">General Question</option>
             <option value="Bug Report">Bug Report</option>
@@ -98,7 +98,7 @@ textarea { resize: vertical; }
           </select>
         </div>
         <div class="field">
-          <label>Message *</label>
+          <label for="cf-message">Message *</label>
           <textarea id="cf-message" placeholder="Describe your question or issue in detail..." rows="5" maxlength="2000"></textarea>
           <div class="char-count"><span id="cf-char-count">0</span> / 2000</div>
         </div>

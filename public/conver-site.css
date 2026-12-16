@@ -37,7 +37,7 @@ html body #conver-atelier:not(#_) .at-site-art :is(.at-site-art-overline, .at-si
 html body #conver-atelier:not(#_) .at-site-hero p,
 html body #conver-atelier:not(#_) .at-site-section-head p { font-size: 17px !important; line-height: 1.6 !important; color: var(--site-ink-2) !important; }
 html body #conver-atelier:not(#_) .at-site-hero-copy > small,
-html body #conver-atelier:not(#_) .at-site-hero-copy .at-site-fine { font-family: var(--site-sans) !important; font-size: 13px !important; letter-spacing: 0 !important; }
+html body #conver-atelier:not(#_) .at-site-hero-copy .at-site-fine { font-family: var(--site-sans) !important; font-size: 13px !important; letter-spacing: 0 !important; color: var(--site-ink-3) !important; }
 
 /* Capability list: a plain line of text, not a row of outlined badges. */
 html body #conver-atelier:not(#_) .at-site-tags { gap: 0 !important; padding: 8px 24px 28px !important; }
