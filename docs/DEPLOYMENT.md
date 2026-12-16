@@ -66,7 +66,7 @@ production voice sessions would connect to staging.
 2. `npm audit --omit=dev --audit-level=high` reports nothing.
 3. The staging deploy of the same commit passes the smoke list below.
 4. The production Supabase project is reachable, and `supabase/verify_schema.sql`
-   has been compared with the migrations. Migration `0003` (nullable skill
+   has been compared with the migrations. Migration `0300` (nullable skill
    scores and `client_id`) must be applied **before** this code ships.
    Without it, Cold Open sessions cannot be saved, because the app no longer
    writes placeholder scores.
@@ -114,7 +114,7 @@ production voice sessions would connect to staging.
 - **Database**: the migrations only add things (tables if missing, policies,
   a nullable change, a column, a function). The previous code keeps working
   with them, so a code rollback does not need a database rollback. To undo
-  `0003`, do not drop `client_id` while new sessions are being written.
+  `0300`, do not drop `client_id` while new sessions are being written.
 - **iOS**: nothing to roll back. The app picks up the rolled-back web code on
   its next launch, because pages are served `no-cache`.
 

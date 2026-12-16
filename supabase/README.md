@@ -30,8 +30,10 @@ no-op and only the later, additive migrations change anything.
    export and account deletion.
 4. Only then apply to production, after a backup (Database → Backups).
 
-The server works with or without migration 0003: if `client_id` is missing it
-falls back to a plain insert.
+Without migration 0300 the server still saves sessions (if `client_id` is
+missing it falls back to a plain insert), but any session that leaves
+`storytelling` or `conciseness` unmeasured, such as Cold Open, fails the
+legacy NOT NULL constraint. Apply 0300 before deploying this code.
 
 ## Local verification
 
