@@ -15,14 +15,18 @@ Resume here if the session is interrupted.
   @mediapipe/control_utils`, then `NODE_PATH=<dir>/node_modules:$(npm root -g)`.
 
 ## Phase status
-- [x] Phase 0 preflight & baseline (screenshots in `scratch/before/`)
+- [x] Phase 0 preflight & baseline (screenshots in `scratch/before/`, untracked)
 - [x] Server boot/authz fixes (commit 2334ae1)
 - [x] Design system layer `public/conver-ds.css`; plasma layer retired (commit 5fc83e0)
-- [ ] Page-by-page visual polish (in progress)
-- [ ] Functional bug backlog (below)
-- [ ] Tests updated/added, preservation script updated for intentional changes
-- [ ] Independent critique pass
-- [ ] Final report `CONVER_REFINEMENT_REPORT.md`
+- [x] Page-by-page visual polish (app, onboarding, live voice screens, public site)
+- [x] Functional bug backlog: all fixed except #12 and #18 (documented in the report)
+- [x] Tests updated with documented reasons; new server, browser-journey and a11y suites
+- [x] Independent critique pass: 4 findings + 1 minor; 4 fixed, 1 kept by decision (rate-limit default)
+- [x] Final report `CONVER_REFINEMENT_REPORT.md`
+
+## Current test state (all passing, commit e0bbdd5 and later)
+- verify-ui-preservation 71 · entry-smoke 12 · server-smoke 28 · ui-smoke 0 failing · mobile-ui-smoke 70
+- sharp-ui-smoke, landing-smoke pass · browser-flows 15 · a11y-scan 24 views, no violations (1 reviewed exception)
 
 ## Baseline (pre-existing) test state
 - mobile-ui-smoke: 70 pass. sharp-ui-smoke: pass. entry-smoke: 12 pass. verify-ui-preservation: 37 pass.
