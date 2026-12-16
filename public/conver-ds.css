@@ -1,0 +1,831 @@
+/* ==========================================================================
+   Conver design system — the final, authoritative presentation layer.
+
+   Load order: index.html inline styles → studio.css → studio-concept.css →
+   studio-connected.css → studio-plasma.css → studio-sharp.css → THIS FILE.
+   The earlier layers accumulated competing radii, fonts, gradients and
+   decorative art; this layer defines one set of tokens and re-states every
+   shared component against them. Selectors are prefixed with `html body`
+   so they outrank the earlier layers without needing deeper nesting; the
+   `!important` flags exist only where an earlier layer already used one.
+
+   Presentation only: no IDs, handlers, state classes or data contracts are
+   defined here.
+   ========================================================================== */
+
+:root {
+  /* ── Color primitives ─────────────────────────────────────────────── */
+  --c-paper: #f6f5f0;        /* app canvas */
+  --c-paper-2: #efeee7;      /* recessed wells, hover fills */
+  --c-paper-3: #e6e5dc;      /* pressed fills */
+  --c-white: #ffffff;        /* raised surfaces */
+  --c-ink: #1d2119;          /* primary text */
+  --c-ink-2: #454b3f;        /* secondary text */
+  --c-ink-3: #686e60;        /* tertiary text — 4.9:1 on paper */
+  --c-line: #e1e0d6;         /* hairlines */
+  --c-line-2: #cfcec2;       /* input borders, strong dividers */
+  --c-olive-950: #171c14;
+  --c-olive-900: #222a1d;    /* signature dark surface */
+  --c-olive-800: #2e3727;    /* primary action */
+  --c-olive-700: #3d4934;    /* primary hover */
+  --c-olive-500: #6b7a5b;
+  --c-olive-300: #a9b598;
+  --c-olive-100: #e4e9dc;
+  --c-olive-50: #f0f3eb;
+  --c-copper: #b9622f;       /* brand accent — use sparingly */
+  --c-copper-soft: #f4e4d7;
+
+  /* ── Semantic ─────────────────────────────────────────────────────── */
+  --ds-bg: var(--c-paper);
+  --ds-surface: var(--c-white);
+  --ds-surface-2: var(--c-paper-2);
+  --ds-text: var(--c-ink);
+  --ds-text-2: var(--c-ink-2);
+  --ds-text-3: var(--c-ink-3);
+  --ds-line: var(--c-line);
+  --ds-line-2: var(--c-line-2);
+  --ds-primary: var(--c-olive-800);
+  --ds-primary-hover: var(--c-olive-700);
+  --ds-on-primary: #f6f5f0;
+  --ds-accent: var(--c-copper);
+  --ds-success: #2c6a48;   --ds-success-bg: #e6f0e8;
+  --ds-warning: #845411;   --ds-warning-bg: #f6ecd9;
+  --ds-danger: #a8322f;    --ds-danger-bg: #f7e5e3;
+  --ds-info: #2d5a85;      --ds-info-bg: #e3ecf5;
+  --ds-focus: #b9622f;
+
+  /* ── Type ─────────────────────────────────────────────────────────── */
+  --ds-font: 'Geist', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --ds-mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  --ds-display: 'Instrument Serif', 'Iowan Old Style', Georgia, serif;
+  --fs-11: 11px; --fs-12: 12px; --fs-13: 13px; --fs-14: 14px; --fs-15: 15px;
+  --fs-16: 16px; --fs-18: 18px; --fs-20: 20px; --fs-24: 24px; --fs-28: 28px;
+  --fs-32: 32px; --fs-40: 40px; --fs-56: 56px;
+
+  /* ── Space (4px grid) ────────────────────────────────────────────── */
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px;
+  --sp-6: 24px; --sp-8: 32px; --sp-10: 40px; --sp-12: 48px; --sp-16: 64px;
+
+  /* ── Shape & depth ───────────────────────────────────────────────── */
+  --r-sm: 6px;    /* chips, small controls */
+  --r-md: 8px;    /* buttons, inputs */
+  --r-lg: 12px;   /* cards, panels */
+  --r-xl: 16px;   /* signature surfaces, dialogs */
+  --r-full: 999px;
+  --sh-1: 0 1px 2px rgba(29, 33, 25, .05);
+  --sh-2: 0 1px 2px rgba(29, 33, 25, .04), 0 6px 16px rgba(29, 33, 25, .06);
+  --sh-3: 0 2px 4px rgba(29, 33, 25, .05), 0 18px 48px rgba(29, 33, 25, .14);
+
+  /* ── Control sizes ───────────────────────────────────────────────── */
+  --ctl-sm: 32px; --ctl-md: 40px; --ctl-lg: 48px;
+
+  /* ── Motion ──────────────────────────────────────────────────────── */
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --ease-in-out: cubic-bezier(.65, 0, .35, 1);
+  --dur-1: 120ms; --dur-2: 180ms; --dur-3: 260ms;
+
+  /* ── Layers ──────────────────────────────────────────────────────── */
+  --z-nav: 40; --z-header: 50; --z-sheet: 80; --z-modal: 100; --z-toast: 120;
+
+  /* Re-point the legacy variables every earlier layer reads. */
+  --bg: var(--ds-bg); --bg1: var(--ds-surface); --bg2: var(--ds-surface-2);
+  --surface-0: var(--ds-bg); --surface-1: var(--ds-surface); --surface-2: var(--ds-surface-2);
+  --text: var(--ds-text); --text-2: var(--ds-text-2); --text2: var(--ds-text-2);
+  --muted: var(--ds-text-3); --muted2: var(--ds-text-2);
+  --border: var(--ds-line); --border2: var(--ds-line-2);
+  --green: var(--ds-success); --red: var(--ds-danger); --amber: var(--ds-warning);
+  --accent: var(--c-olive-800); --accent-rgb: 46, 55, 39; --accent2: var(--c-olive-500);
+  --accent3: var(--c-copper); --accent-glow: rgba(46, 55, 39, .12);
+  --grad-purple: var(--c-olive-800);
+  --g-card: var(--ds-surface);
+  --sharp-font: var(--ds-font); --sharp-mono: var(--ds-mono);
+  --studio-copper: var(--c-copper);
+  color-scheme: light;
+}
+
+/* ==========================================================================
+   Base
+   ========================================================================== */
+html body, html body button, html body input, html body select, html body textarea {
+  font-family: var(--ds-font) !important;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: 'ss01' 0, 'cv11' 1;
+}
+html body { color: var(--ds-text); background: var(--ds-bg); }
+html body ::selection { background: var(--c-olive-100); color: var(--c-ink); }
+html body :focus-visible {
+  outline: 2px solid var(--ds-focus) !important;
+  outline-offset: 2px !important;
+  box-shadow: none;
+}
+html body :is(h1, h2, h3, h4, h5, .page-title, .panel-title, .section-head h2, .hg-title, .vc-title, .rm-title, .auth-title, .ob-title, .settings-about-title) {
+  font-family: var(--ds-font) !important;
+  letter-spacing: -.02em;
+  font-weight: 600;
+  color: var(--ds-text);
+}
+html body :is(.auth-label, .hero-eyebrow, .panel-title, .settings-section-title, .rm-section-label, .tag, .tone-pill, .at-overline, .studio-transition-status) {
+  font-family: var(--ds-font) !important;
+  letter-spacing: 0 !important;
+}
+/* Inline legacy font stacks scattered through rendered HTML. */
+html body [style*="font-family:'Space Grotesk'"],
+html body [style*="font-family:'Plus Jakarta Sans'"],
+html body [style*="font-family:'Italiana'"],
+html body [style*="font-family: 'Space Grotesk'"] { font-family: var(--ds-font) !important; }
+html body [style*="font-family:'DM Mono'"],
+html body [style*="font-family: 'DM Mono'"] { font-family: var(--ds-mono) !important; }
+
+/* Tabular figures for every number that changes. */
+html body :is(.hero-stat-num, .hb-value, .streak-num, .score-num, .share-card-score, [class*="score"], [id*="score"], [class*="stat-num"], .timer, [id*="timer"]) {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   App shell — header
+   ========================================================================== */
+html body .app-header {
+  min-height: 60px;
+  height: 60px;
+  padding: 0 var(--sp-6) !important;
+  background: color-mix(in srgb, var(--ds-bg) 92%, transparent) !important;
+  -webkit-backdrop-filter: saturate(1.4) blur(10px);
+  backdrop-filter: saturate(1.4) blur(10px);
+  border-bottom: 1px solid var(--ds-line) !important;
+  box-shadow: none !important;
+  gap: var(--sp-4);
+}
+html body .app-header .back-btn {
+  height: var(--ctl-sm) !important;
+  min-height: var(--ctl-sm) !important;
+  padding: 0 var(--sp-3) 0 var(--sp-2) !important;
+  border-radius: var(--r-md) !important;
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  color: var(--ds-text-2) !important;
+  font-size: var(--fs-13) !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+  transition: background var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
+}
+html body .app-header .back-btn:hover { background: var(--ds-surface-2) !important; color: var(--ds-text) !important; }
+
+/* Context chips: quiet, sentence case, one family. */
+html body .app-header-center { gap: var(--sp-2) !important; }
+html body .app-header .chip {
+  height: 28px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  padding: 0 var(--sp-3) !important;
+  border-radius: var(--r-full) !important;
+  border: 1px solid var(--ds-line) !important;
+  background: var(--ds-surface) !important;
+  color: var(--ds-text-2) !important;
+  font: 500 var(--fs-12)/1 var(--ds-font) !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+  box-shadow: none !important;
+  white-space: nowrap;
+}
+html body .app-header .chip.hi {
+  background: var(--c-olive-50) !important;
+  border-color: var(--c-olive-100) !important;
+  color: var(--c-olive-800) !important;
+}
+
+html body .app-header .feedback-btn,
+html body .app-header .user-menu {
+  height: 36px !important;
+  min-height: 36px !important;
+  border-radius: var(--r-full) !important;
+  border: 1px solid var(--ds-line) !important;
+  background: var(--ds-surface) !important;
+  box-shadow: none !important;
+  color: var(--ds-text-2) !important;
+  font-size: var(--fs-13) !important;
+  padding: 0 var(--sp-3) 0 4px !important;
+  gap: var(--sp-2) !important;
+  transition: border-color var(--dur-1) var(--ease-out), background var(--dur-1) var(--ease-out);
+}
+html body .app-header .feedback-btn { padding: 0 var(--sp-3) !important; }
+html body .app-header :is(.feedback-btn, .user-menu):hover { border-color: var(--ds-line-2) !important; background: var(--ds-surface) !important; }
+html body .app-header .user-avatar {
+  width: 28px !important; height: 28px !important; min-width: 28px;
+  border-radius: 50% !important;
+  background: var(--c-olive-800) !important;
+  color: var(--ds-on-primary) !important;
+  font: 600 var(--fs-12)/28px var(--ds-font) !important;
+  text-align: center;
+  box-shadow: none !important;
+  border: 0 !important;
+}
+html body .app-header .user-email { color: var(--ds-text) !important; font-weight: 500 !important; }
+
+/* ==========================================================================
+   App shell — sidebar (desktop)
+   ========================================================================== */
+html body .studio-concept.app-tabs-wrap,
+html body .app-tabs-wrap.studio-concept {
+  background: var(--ds-bg) !important;
+  border-right: 1px solid var(--ds-line) !important;
+  box-shadow: none !important;
+}
+html body .at-sidebar { padding: var(--sp-5) var(--sp-3) var(--sp-4) !important; }
+html body .at-sidebar .at-brand { padding: 0 var(--sp-3) !important; margin-bottom: var(--sp-6) !important; }
+html body .at-sidebar-label {
+  padding: 0 var(--sp-3) !important;
+  margin: 0 0 var(--sp-2) !important;
+  font: 500 var(--fs-11)/1.2 var(--ds-font) !important;
+  letter-spacing: .04em !important;
+  text-transform: uppercase;
+  color: var(--ds-text-3) !important;
+}
+html body .at-navigation { gap: 2px !important; }
+html body .at-navigation .tab-item {
+  position: relative;
+  height: 36px !important;
+  min-height: 36px !important;
+  padding: 0 var(--sp-3) !important;
+  border-radius: var(--r-md) !important;
+  border: 0 !important;
+  border-left: 0 !important;
+  background: transparent !important;
+  color: var(--ds-text-2) !important;
+  font: 500 var(--fs-14)/1 var(--ds-font) !important;
+  letter-spacing: -.005em !important;
+  box-shadow: none !important;
+  gap: var(--sp-3) !important;
+  justify-content: flex-start !important;
+  transition: background var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out) !important;
+}
+html body .at-navigation .tab-item svg { width: 16px !important; height: 16px !important; opacity: .8; }
+html body .at-navigation .tab-item:hover { background: var(--ds-surface-2) !important; color: var(--ds-text) !important; }
+html body .at-navigation .tab-item.active {
+  background: var(--ds-surface) !important;
+  color: var(--ds-text) !important;
+  box-shadow: 0 0 0 1px var(--ds-line), var(--sh-1) !important;
+}
+html body .at-navigation .tab-item.active svg { opacity: 1; color: var(--c-olive-800); }
+/* The old copper "unread" dot on the active item carried no meaning. */
+html body .at-navigation .tab-item::after,
+html body .at-navigation .tab-item.active::after,
+html body .at-navigation .tab-item::before { display: none !important; content: none !important; }
+html body .at-sidebar-bottom p { color: var(--ds-text-3) !important; font-size: var(--fs-12) !important; }
+
+/* ==========================================================================
+   Pages & page headers
+   ========================================================================== */
+html body .app-content { background: var(--ds-bg) !important; }
+html body .studio-connected .page:not(#_) {
+  background: transparent !important;
+}
+html body .studio-connected .page:not(#_)::before { display: none !important; }
+
+/* Every page used to open with a dark rounded banner whose decorative art
+   ran into the subtitle. One calm editorial header now does that job; the
+   overview keeps the single signature dark surface. */
+html body .studio-connected .page:not(#page-home) > .section-head,
+html body .studio-connected .page:not(#_) > .section-head {
+  position: relative;
+  min-height: 0 !important;
+  margin: 0 0 var(--sp-6) !important;
+  padding: var(--sp-2) 0 var(--sp-5) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  gap: var(--sp-2) !important;
+  background: none !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--ds-line) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  color: var(--ds-text) !important;
+  overflow: visible !important;
+}
+html body .studio-connected .page:not(#_) > .section-head::before,
+html body .studio-connected .page:not(#_) > .section-head::after { display: none !important; content: none !important; }
+html body .studio-connected .page:not(#_) > .section-head h2 {
+  margin: 0 !important;
+  color: var(--ds-text) !important;
+  font: 600 clamp(26px, 2.4vw, 32px)/1.15 var(--ds-font) !important;
+  letter-spacing: -.025em !important;
+  -webkit-text-fill-color: currentColor !important;
+  background: none !important;
+}
+html body .studio-connected .page:not(#_) > .section-head p {
+  margin: 0 !important;
+  max-width: 64ch !important;
+  color: var(--ds-text-3) !important;
+  font: 400 var(--fs-15)/1.5 var(--ds-font) !important;
+  text-align: left !important;
+}
+
+/* Secondary section heads inside a page (sub-tabs, daily challenge). */
+html body .studio-connected .page:not(#_) :not(.page) > .section-head,
+html body .studio-connected #page-practice [id^=psub-] > .section-head,
+html body .studio-connected #page-insights [id^=insights-tab-] > .section-head {
+  display: flex !important;
+  flex-wrap: wrap;
+  align-items: baseline !important;
+  justify-content: space-between !important;
+  gap: var(--sp-2) var(--sp-6) !important;
+  margin: 0 0 var(--sp-4) !important;
+  padding: 0 0 var(--sp-3) !important;
+  background: none !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--ds-line) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  min-height: 0 !important;
+}
+html body .studio-connected .page:not(#_) :not(.page) > .section-head h2,
+html body .studio-connected #page-practice [id^=psub-] > .section-head h2,
+html body .studio-connected #page-insights [id^=insights-tab-] > .section-head h2 {
+  font: 600 var(--fs-20)/1.25 var(--ds-font) !important;
+  letter-spacing: -.015em !important;
+  color: var(--ds-text) !important;
+  margin: 0 !important;
+}
+html body .studio-connected .page:not(#_) :not(.page) > .section-head p,
+html body .studio-connected #page-practice [id^=psub-] > .section-head p,
+html body .studio-connected #page-insights [id^=insights-tab-] > .section-head p {
+  font: 400 var(--fs-14)/1.5 var(--ds-font) !important;
+  color: var(--ds-text-3) !important;
+  margin: 0 !important;
+  max-width: 60ch !important;
+  text-align: left !important;
+}
+
+/* ==========================================================================
+   Surfaces — panels & cards
+   ========================================================================== */
+html body .studio-connected :is(.panel, .hg-card, .hb-card, .insight-card, .daily-card, .daily-focus-card, .daily-streak-card, .profile-card, .vc-card, .h2h-panel, .diff-panel, .history-item, .empty-state, .settings-card, .setting-group) {
+  background: var(--ds-surface) !important;
+  background-image: none !important;
+  border: 1px solid var(--ds-line) !important;
+  border-radius: var(--r-lg) !important;
+  box-shadow: var(--sh-1) !important;
+  color: var(--ds-text);
+}
+html body .studio-connected :is(.panel, .hg-card, .hb-card, .insight-card, .daily-focus-card, .daily-streak-card, .profile-card, .vc-card)::before,
+html body .studio-connected :is(.panel, .hg-card, .hb-card, .insight-card, .daily-focus-card, .daily-streak-card, .profile-card, .vc-card)::after {
+  background-image: none !important;
+  opacity: 0 !important;
+}
+html body .studio-connected .panel { padding: var(--sp-6) !important; }
+html body .studio-connected .panel-title {
+  margin: 0 0 var(--sp-4) !important;
+  font: 600 var(--fs-13)/1.3 var(--ds-font) !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+  color: var(--ds-text) !important;
+}
+html body .studio-connected .empty-state {
+  box-shadow: none !important;
+  border-style: dashed !important;
+  background: transparent !important;
+  color: var(--ds-text-3) !important;
+}
+
+/* ==========================================================================
+   Buttons
+   ========================================================================== */
+html body :is(.btn-primary, .auth-btn, .send-btn, .debate-send-btn, .share-btn-primary, .rm-btn-primary, .ob-btn-primary, .qb-practice-btn) {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: var(--sp-2) !important;
+  min-height: var(--ctl-md) !important;
+  padding: 0 var(--sp-5) !important;
+  border-radius: var(--r-md) !important;
+  border: 1px solid var(--ds-primary) !important;
+  background: var(--ds-primary) !important;
+  background-image: none !important;
+  color: var(--ds-on-primary) !important;
+  -webkit-text-fill-color: currentColor !important;
+  font: 550 var(--fs-14)/1 var(--ds-font) !important;
+  letter-spacing: -.005em !important;
+  text-transform: none !important;
+  box-shadow: var(--sh-1), inset 0 1px 0 rgba(255, 255, 255, .08) !important;
+  transition: background var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out) !important;
+  cursor: pointer;
+}
+html body :is(.btn-primary, .auth-btn, .send-btn, .debate-send-btn, .share-btn-primary, .rm-btn-primary, .ob-btn-primary, .qb-practice-btn):hover:not(:disabled) {
+  background: var(--ds-primary-hover) !important;
+  border-color: var(--ds-primary-hover) !important;
+  transform: none !important;
+}
+html body :is(.btn-primary, .auth-btn, .send-btn, .debate-send-btn, .share-btn-primary, .rm-btn-primary, .ob-btn-primary, .qb-practice-btn):active:not(:disabled) {
+  transform: translateY(1px) !important;
+  box-shadow: none !important;
+}
+html body :is(.btn-primary, .auth-btn, .send-btn, .debate-send-btn, .share-btn-primary, .rm-btn-primary, .ob-btn-primary, .qb-practice-btn):disabled {
+  background: var(--c-paper-3) !important;
+  border-color: var(--c-paper-3) !important;
+  color: var(--ds-text-3) !important;
+  box-shadow: none !important;
+  cursor: not-allowed !important;
+  opacity: 1 !important;
+}
+
+html body :is(.btn-ghost, .share-btn, .share-btn-ghost, .rm-btn, .rm-btn-ghost, .cp-btn, .auth-btn-guest) {
+  display: inline-flex;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: var(--sp-2) !important;
+  min-height: var(--ctl-md) !important;
+  padding: 0 var(--sp-4) !important;
+  border-radius: var(--r-md) !important;
+  border: 1px solid var(--ds-line-2) !important;
+  background: var(--ds-surface) !important;
+  background-image: none !important;
+  color: var(--ds-text) !important;
+  -webkit-text-fill-color: currentColor !important;
+  font: 500 var(--fs-14)/1 var(--ds-font) !important;
+  letter-spacing: -.005em !important;
+  text-transform: none !important;
+  box-shadow: var(--sh-1) !important;
+  transition: background var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out) !important;
+}
+html body :is(.btn-ghost, .share-btn, .share-btn-ghost, .rm-btn, .rm-btn-ghost, .cp-btn, .auth-btn-guest):hover:not(:disabled) {
+  background: var(--ds-surface-2) !important;
+  border-color: var(--ds-line-2) !important;
+  transform: none !important;
+}
+html body :is(.btn-ghost, .share-btn, .rm-btn, .cp-btn):disabled { opacity: .55 !important; cursor: not-allowed !important; }
+
+/* ==========================================================================
+   Form controls
+   ========================================================================== */
+html body .studio-connected :is(input[type="text"], input[type="email"], input[type="password"], input[type="number"], input[type="search"], input:not([type]), select, textarea),
+html body .auth-input {
+  min-height: var(--ctl-md) !important;
+  padding: 9px var(--sp-3) !important;
+  border-radius: var(--r-md) !important;
+  border: 1px solid var(--ds-line-2) !important;
+  background: var(--ds-surface) !important;
+  background-image: none !important;
+  color: var(--ds-text) !important;
+  font: 400 var(--fs-15)/1.45 var(--ds-font) !important;
+  box-shadow: inset 0 1px 1px rgba(29, 33, 25, .03) !important;
+  transition: border-color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out) !important;
+}
+html body .studio-connected select {
+  -webkit-appearance: none; appearance: none;
+  padding-right: 36px !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23686e60' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: right 12px center !important;
+}
+html body .studio-connected textarea { line-height: 1.55 !important; resize: vertical; }
+html body .studio-connected :is(input, select, textarea)::placeholder,
+html body .auth-input::placeholder { color: #8d9285 !important; opacity: 1; }
+html body .studio-connected :is(input[type="text"], input[type="email"], input[type="password"], input[type="number"], input:not([type]), select, textarea):hover,
+html body .auth-input:hover { border-color: #b9b8ab !important; }
+html body .studio-connected :is(input[type="text"], input[type="email"], input[type="password"], input[type="number"], input:not([type]), select, textarea):focus,
+html body .auth-input:focus {
+  outline: none !important;
+  border-color: var(--c-olive-700) !important;
+  box-shadow: 0 0 0 3px rgba(61, 73, 52, .14) !important;
+}
+html body :is(.auth-label, .form-group label, .studio-connected label.form-label) {
+  display: block;
+  margin-bottom: 6px !important;
+  font: 500 var(--fs-13)/1.3 var(--ds-font) !important;
+  color: var(--ds-text) !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+}
+
+/* Toggle switches */
+html body .toggle-slider {
+  background: var(--c-paper-3) !important;
+  border: 0 !important;
+  box-shadow: inset 0 0 0 1px rgba(29, 33, 25, .06) !important;
+  transition: background var(--dur-2) var(--ease-out) !important;
+}
+html body .toggle-slider::before {
+  background: #fff !important;
+  box-shadow: 0 1px 2px rgba(29, 33, 25, .2) !important;
+  transition: transform var(--dur-2) var(--ease-out) !important;
+}
+html body .toggle input:checked + .toggle-slider { background: var(--c-olive-800) !important; }
+
+/* ==========================================================================
+   Segmented tabs (Practice sub-tabs, Insights tabs, Settings filters)
+   ========================================================================== */
+html body .studio-connected .stab-bar,
+html body .studio-connected #page-insights > div:has(> .insights-tab-btn) {
+  display: inline-flex !important;
+  flex-wrap: nowrap !important;
+  gap: 2px !important;
+  width: auto !important;
+  max-width: 100%;
+  margin: 0 0 var(--sp-6) !important;
+  padding: 3px !important;
+  border: 1px solid var(--ds-line) !important;
+  border-radius: calc(var(--r-md) + 3px) !important;
+  background: var(--ds-surface-2) !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+html body .studio-connected .stab-bar::-webkit-scrollbar,
+html body .studio-connected #page-insights > div:has(> .insights-tab-btn)::-webkit-scrollbar { display: none; }
+html body .studio-connected :is(.stab, .insights-tab-btn) {
+  flex: 0 0 auto !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  padding: 0 var(--sp-4) !important;
+  border: 0 !important;
+  border-radius: var(--r-md) !important;
+  background: transparent !important;
+  background-image: none !important;
+  color: var(--ds-text-2) !important;
+  -webkit-text-fill-color: currentColor !important;
+  font: 500 var(--fs-14)/1 var(--ds-font) !important;
+  letter-spacing: -.005em !important;
+  box-shadow: none !important;
+  white-space: nowrap;
+  transition: background var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out) !important;
+}
+html body .studio-connected :is(.stab, .insights-tab-btn):hover { color: var(--ds-text) !important; background: rgba(255, 255, 255, .55) !important; }
+html body .studio-connected :is(.stab, .insights-tab-btn).active {
+  background: var(--ds-surface) !important;
+  color: var(--ds-text) !important;
+  box-shadow: 0 0 0 1px var(--ds-line), var(--sh-1) !important;
+}
+html body .studio-connected :is(.stab, .insights-tab-btn)::after,
+html body .studio-connected :is(.stab, .insights-tab-btn)::before { display: none !important; }
+
+/* ==========================================================================
+   Toasts — above mobile nav, never over primary content
+   ========================================================================== */
+html body .toast {
+  left: 50% !important;
+  right: auto !important;
+  bottom: calc(var(--sp-6) + env(safe-area-inset-bottom, 0px)) !important;
+  transform: translate(-50%, 12px) !important;
+  max-width: min(440px, calc(100vw - 32px)) !important;
+  width: max-content !important;
+  padding: var(--sp-3) var(--sp-4) !important;
+  border-radius: var(--r-lg) !important;
+  border: 0 !important;
+  background: var(--c-olive-950) !important;
+  color: #eef0ea !important;
+  font: 450 var(--fs-14)/1.45 var(--ds-font) !important;
+  box-shadow: var(--sh-3) !important;
+  z-index: var(--z-toast) !important;
+  transition: opacity var(--dur-2) var(--ease-out), transform var(--dur-3) var(--ease-out) !important;
+}
+html body .toast.show { transform: translate(-50%, 0) !important; }
+@media (max-width: 767px), (max-height: 500px) and (pointer: coarse) {
+  html body .toast { bottom: calc(var(--ios-nav-height, 64px) + var(--sp-3) + env(safe-area-inset-bottom, 0px)) !important; }
+}
+
+/* ==========================================================================
+   Mobile bottom navigation
+   ========================================================================== */
+html body .studio-connected .mobile-nav {
+  background: color-mix(in srgb, var(--ds-bg) 94%, transparent) !important;
+  -webkit-backdrop-filter: saturate(1.4) blur(12px) !important;
+  backdrop-filter: saturate(1.4) blur(12px) !important;
+  box-shadow: 0 -1px 0 var(--ds-line) !important;
+  border-top: 0 !important;
+}
+html body .studio-connected .mnav-btn {
+  border-radius: var(--r-md) !important;
+  background: transparent !important;
+  background-image: none !important;
+  color: var(--ds-text-3) !important;
+  font: 500 var(--fs-11)/1 var(--ds-font) !important;
+  letter-spacing: 0 !important;
+  box-shadow: none !important;
+  border: 0 !important;
+}
+html body .studio-connected .mnav-btn.active {
+  color: var(--c-olive-800) !important;
+  background: transparent !important;
+}
+html body .studio-connected .mnav-btn.active svg { stroke-width: 2.1; }
+html body .studio-connected .mnav-btn::before,
+html body .studio-connected .mnav-btn::after { display: none !important; }
+
+/* ==========================================================================
+   Motion preferences
+   ========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  html body *, html body *::before, html body *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ==========================================================================
+   Toast placement — desktop: bottom-right, out of the reading column
+   ========================================================================== */
+@media (min-width: 768px) and (not ((max-height: 500px) and (pointer: coarse))) {
+  html body .toast {
+    left: auto !important;
+    right: var(--sp-6) !important;
+    bottom: var(--sp-6) !important;
+    transform: translateY(12px) !important;
+    max-width: 380px !important;
+  }
+  html body .toast.show { transform: translateY(0) !important; }
+}
+
+/* ==========================================================================
+   Selectable option cards — scenarios, categories, coaches
+   One pattern: white card, hairline; selected = olive ring + tint.
+   ========================================================================== */
+html body .studio-connected .page:not(#_) .panel:has(#scenario-cards) {
+  background: var(--ds-surface) !important;
+  color: var(--ds-text) !important;
+  border-color: var(--ds-line) !important;
+}
+html body .studio-connected .page:not(#_) .panel:has(#scenario-cards) .panel-title { color: var(--ds-text) !important; }
+html body .studio-connected .page:not(#_) :is(#scenario-cards, #settings-scenario-cards) {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: var(--sp-2) !important;
+}
+html body .studio-connected .page:not(#_) :is(#scenario-cards, #settings-scenario-cards) .sc-card,
+html body .studio-connected .page:not(#_) .scenario-cat-btn {
+  min-height: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  justify-content: flex-start !important;
+  gap: 4px !important;
+  padding: var(--sp-3) var(--sp-3) var(--sp-4) !important;
+  text-align: left !important;
+  border-radius: var(--r-lg) !important;
+  border: 1px solid var(--ds-line) !important;
+  background: var(--ds-surface) !important;
+  background-image: none !important;
+  color: var(--ds-text) !important;
+  box-shadow: none !important;
+  transform: none !important;
+  transition: border-color var(--dur-1) var(--ease-out), background var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out) !important;
+}
+html body .studio-connected .page:not(#_) :is(#scenario-cards, #settings-scenario-cards) .sc-card:hover,
+html body .studio-connected .page:not(#_) .scenario-cat-btn:hover {
+  border-color: var(--ds-line-2) !important;
+  background: #fcfcfa !important;
+  transform: none !important;
+}
+html body .studio-connected .page:not(#_) :is(#scenario-cards, #settings-scenario-cards) .sc-card.active,
+html body .studio-connected .page:not(#_) .scenario-cat-btn[aria-pressed="true"],
+html body .studio-connected .page:not(#_) .scenario-cat-btn.active {
+  border-color: var(--c-olive-700) !important;
+  background: var(--c-olive-50) !important;
+  box-shadow: inset 0 0 0 1px var(--c-olive-700) !important;
+  color: var(--ds-text) !important;
+}
+html body .studio-connected .page:not(#_) :is(#scenario-cards, #settings-scenario-cards) .sc-icon {
+  display: grid !important;
+  place-items: center !important;
+  width: 28px !important;
+  height: 28px !important;
+  margin: 0 0 var(--sp-2) !important;
+  border-radius: var(--r-sm) !important;
+  background: var(--ds-surface-2) !important;
+  color: var(--c-olive-700) !important;
+  transform: none !important;
+}
+html body .studio-connected .page:not(#_) :is(#scenario-cards, #settings-scenario-cards) .sc-card.active .sc-icon {
+  background: var(--c-olive-800) !important;
+  color: var(--ds-on-primary) !important;
+}
+html body .studio-connected .page:not(#_) :is(#scenario-cards, #settings-scenario-cards) .sc-icon svg { width: 15px !important; height: 15px !important; }
+html body .studio-connected .page:not(#_) :is(#scenario-cards, #settings-scenario-cards) .sc-name {
+  font: 600 var(--fs-14)/1.3 var(--ds-font) !important;
+  color: var(--ds-text) !important;
+  text-align: left !important;
+  width: auto !important;
+}
+html body .studio-connected .page:not(#_) :is(#scenario-cards, #settings-scenario-cards) .sc-hint {
+  font: 400 var(--fs-12)/1.45 var(--ds-font) !important;
+  color: var(--ds-text-3) !important;
+  opacity: 1 !important;
+  text-align: left !important;
+  width: auto !important;
+}
+@media (max-width: 767px) {
+  html body .studio-connected .page:not(#_) :is(#scenario-cards, #settings-scenario-cards) {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+/* ==========================================================================
+   Signature dark surfaces (home hero, voice stage, live sessions)
+   Primary actions on dark surfaces invert to paper for contrast.
+   ========================================================================== */
+html body .studio-connected :is(.studio-voice-stage, .at-hero, .daily-card) :is(.btn-primary, button.btn-primary) {
+  background: #f3f2ea !important;
+  border-color: #f3f2ea !important;
+  color: var(--c-olive-950) !important;
+  -webkit-text-fill-color: var(--c-olive-950) !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .25) !important;
+}
+html body .studio-connected :is(.studio-voice-stage, .at-hero, .daily-card) :is(.btn-primary, button.btn-primary):hover:not(:disabled) {
+  background: #ffffff !important;
+  border-color: #ffffff !important;
+}
+html body .studio-connected :is(.studio-voice-stage, .daily-card) :is(.btn-primary):disabled {
+  background: rgba(243, 242, 234, .18) !important;
+  border-color: transparent !important;
+  color: rgba(243, 242, 234, .6) !important;
+  -webkit-text-fill-color: rgba(243, 242, 234, .6) !important;
+}
+
+/* Voice stage: one calm surface, no drifting rings over text. */
+html body .studio-connected #page-voice .voice-controls-side {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) 340px !important;
+  gap: var(--sp-5) !important;
+  align-items: start !important;
+  width: 100% !important;
+}
+html body .studio-connected #page-voice .studio-voice-stage {
+  width: 100% !important;
+  min-height: 520px !important;
+  padding: var(--sp-8) var(--sp-6) !important;
+  border-radius: var(--r-xl) !important;
+  background: radial-gradient(120% 80% at 50% 30%, #344030 0%, #222a1d 55%, #171c14 100%) !important;
+  border: 0 !important;
+  box-shadow: var(--sh-2) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: var(--sp-5) !important;
+  overflow: hidden;
+}
+html body .studio-connected #page-voice .studio-voice-stage::after { display: none !important; }
+html body .studio-connected #page-voice .studio-voice-stage::before {
+  border-color: rgba(214, 222, 200, .10) !important;
+  box-shadow: none !important;
+  animation: none !important;
+}
+html body .studio-connected #page-voice .studio-voice-stage .studio-stage-label {
+  font: 500 var(--fs-11)/1 var(--ds-mono) !important;
+  letter-spacing: .12em !important;
+  color: rgba(225, 232, 214, .55) !important;
+  margin: 0 !important;
+}
+html body .studio-connected #page-voice .studio-voice-stage .studio-stage-hint {
+  max-width: 34ch;
+  margin: 0 !important;
+  font: 400 var(--fs-14)/1.55 var(--ds-font) !important;
+  color: rgba(225, 232, 214, .72) !important;
+  text-align: center;
+}
+html body .studio-connected #page-voice .studio-voice-stage > .btn-primary {
+  width: auto !important;
+  min-width: 200px !important;
+  min-height: var(--ctl-lg) !important;
+  font-size: var(--fs-15) !important;
+  border-radius: var(--r-full) !important;
+  padding: 0 var(--sp-8) !important;
+}
+html body .studio-connected #page-voice .studio-voice-options { display: grid !important; gap: var(--sp-4) !important; }
+html body .studio-connected #page-voice .vc-card { padding: var(--sp-5) !important; }
+html body .studio-connected .vc-title {
+  margin: 0 0 var(--sp-3) !important;
+  font: 600 var(--fs-13)/1.3 var(--ds-font) !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+  color: var(--ds-text) !important;
+}
+@media (max-width: 1100px) {
+  html body .studio-connected #page-voice .voice-controls-side { grid-template-columns: minmax(0, 1fr) !important; }
+  html body .studio-connected #page-voice .studio-voice-stage { min-height: 440px !important; }
+}
+
+/* Coach picker tiles */
+html body .studio-connected .coach-picker { gap: var(--sp-2) !important; }
+html body .studio-connected .coach-picker > * {
+  border-radius: var(--r-md) !important;
+  border: 1px solid var(--ds-line) !important;
+  background: var(--ds-surface) !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  transform: none !important;
+  font: 500 var(--fs-13)/1.2 var(--ds-font) !important;
+  color: var(--ds-text-2) !important;
+  transition: border-color var(--dur-1) var(--ease-out), background var(--dur-1) var(--ease-out) !important;
+}
+html body .studio-connected .coach-picker > *:hover { border-color: var(--ds-line-2) !important; background: #fcfcfa !important; }
+html body .studio-connected .coach-picker > :is(.active, .selected, [aria-pressed="true"]) {
+  border-color: var(--c-olive-700) !important;
+  background: var(--c-olive-50) !important;
+  box-shadow: inset 0 0 0 1px var(--c-olive-700) !important;
+  color: var(--ds-text) !important;
+}

@@ -1,7 +1,6 @@
 /* Conver Precision UI
    Final geometry and typography layer. Presentation only: no IDs, handlers,
    state classes, API contracts, or native behavior are changed here. */
-@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap');
 
 :root{
   --sharp-font:'Space Grotesk','DM Sans',sans-serif;
