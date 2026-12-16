@@ -1,0 +1,89 @@
+/* Conver — public site layer (landing page). Loaded last on landing.html.
+   Aligns the public site with the app's design system: Geist for UI and
+   body, Instrument Serif for display headlines, olive/ink/paper palette,
+   and legible minimum type sizes (some labels were 7–9px). */
+/* studio-sharp.css forces font-family:var(--sharp-font) ('Space Grotesk', never
+   loaded on this page), so re-point the variable at the site font. */
+html:root { --sharp-font: 'Geist', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; }
+:root {
+  --site-sans: 'Geist', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --site-display: 'Instrument Serif', ui-serif, Georgia, serif;
+  --site-mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --site-ink: #1d2119; --site-ink-2: #4a5043; --site-ink-3: #686e60;
+  --site-line: #e1e0d6; --site-olive: #2e3727; --site-olive-soft: #7e8c6e;
+}
+html body #conver-atelier, html body #conver-atelier:not(#_) :is(p, a, button, span, li, small, strong, nav) { font-family: var(--site-sans); }
+html body #conver-atelier:not(#_) :is(h1, h2) {
+  font-family: var(--site-display) !important;
+  font-weight: 400 !important;
+  letter-spacing: -.005em !important;
+  color: var(--site-ink);
+}
+html body #conver-atelier:not(#_) .at-site-hero h1 { font-size: clamp(52px, 6.4vw, 92px) !important; line-height: .98 !important; }
+html body #conver-atelier:not(#_) .at-site-hero h1 em { font-style: italic !important; color: var(--site-olive-soft) !important; }
+html body #conver-atelier:not(#_) .at-site-section-head h2,
+html body #conver-atelier:not(#_) .at-site-cta h2 { font-size: clamp(40px, 4.6vw, 64px) !important; line-height: 1.02 !important; }
+html body #conver-atelier:not(#_) h3 { font-family: var(--site-sans) !important; font-weight: 600 !important; letter-spacing: -.01em !important; }
+
+/* Minimum legible sizes. */
+html body #conver-atelier:not(#_) .at-overline,
+html body #conver-atelier:not(#_) :is(.at-site-art-overline, .at-site-art-bottom, .at-how-fine, .at-example-feedback > div:first-child) {
+  font-family: var(--site-mono) !important;
+  font-size: 11px !important;
+  letter-spacing: .08em !important;
+  color: var(--site-ink-3);
+}
+html body #conver-atelier:not(#_) .at-site-art :is(.at-site-art-overline, .at-site-art-bottom) { color: #b5c0a5 !important; }
+html body #conver-atelier:not(#_) .at-site-hero p,
+html body #conver-atelier:not(#_) .at-site-section-head p { font-size: 17px !important; line-height: 1.6 !important; color: var(--site-ink-2) !important; }
+html body #conver-atelier:not(#_) .at-site-hero-copy > small,
+html body #conver-atelier:not(#_) .at-site-hero-copy .at-site-fine { font-family: var(--site-sans) !important; font-size: 13px !important; letter-spacing: 0 !important; }
+
+/* Capability list: a plain line of text, not a row of outlined badges. */
+html body #conver-atelier:not(#_) .at-site-tags { gap: 0 !important; padding: 8px 24px 28px !important; }
+html body #conver-atelier:not(#_) .at-site-tags span {
+  border: 0 !important; border-radius: 0 !important; padding: 0 !important;
+  color: var(--site-ink-3) !important; font: 500 14px/1.6 var(--site-sans) !important;
+  letter-spacing: 0 !important; text-transform: none !important;
+}
+html body #conver-atelier:not(#_) .at-site-tags span + span::before { content: "·"; margin: 0 12px; color: var(--site-line); }
+
+/* Numbers. */
+html body #conver-atelier:not(#_) .at-site-numbers strong { font-family: var(--site-display) !important; font-weight: 400 !important; font-size: 52px !important; letter-spacing: 0 !important; color: var(--site-ink) !important; }
+html body #conver-atelier:not(#_) .at-site-numbers span { font-size: 14px !important; color: var(--site-ink-3) !important; }
+
+/* Buttons: flat olive, no sheen. */
+html body #conver-atelier:not(#_) .at-button-ink { background: var(--site-olive) !important; background-image: none !important; box-shadow: none !important; }
+html body #conver-atelier:not(#_) .at-button::after { display: none !important; }
+html body #conver-atelier:not(#_) .at-site-header nav a,
+html body #conver-atelier:not(#_) .at-text-button { font-size: 15px !important; color: var(--site-ink-2) !important; }
+
+@media (max-width: 760px) {
+  html body #conver-atelier:not(#_) .at-site-hero h1 { font-size: 54px !important; }
+  html body #conver-atelier:not(#_) .at-site-tags span { font-size: 13px !important; }
+  html body #conver-atelier:not(#_) .at-site-numbers strong { font-size: 40px !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html body #conver-atelier:not(#_) *, html body #conver-atelier:not(#_) *::before, html body #conver-atelier:not(#_) *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+
+/* Dark "How it works" band: light headline and readable body copy. */
+html body #conver-atelier:not(#_) .at-site-how h2 { color: #f3f2ea !important; }
+html body #conver-atelier:not(#_) .at-site-how .at-overline,
+html body #conver-atelier:not(#_) .at-site-how .at-how-fine { color: #b5c0a5 !important; }
+html body #conver-atelier:not(#_) .at-site-how .at-site-step h3 { color: #f3f2ea !important; font-size: 17px !important; }
+html body #conver-atelier:not(#_) .at-site-how .at-site-step p { color: #c6cfb8 !important; font-size: 15px !important; line-height: 1.6 !important; }
+html body #conver-atelier:not(#_) .at-site-how .at-site-step > span { color: #b5c0a5 !important; font-size: 13px !important; }
+/* Light CTA band. */
+html body #conver-atelier:not(#_) .at-site-cta h2 { color: var(--site-ink) !important; }
+html body #conver-atelier:not(#_) .at-site-cta p { color: var(--site-ink-2) !important; font-size: 16px !important; }
+/* Feature + coach cards: body copy at reading size and contrast. */
+html body #conver-atelier:not(#_) .at-site-feature h3 { font-size: 18px !important; color: var(--site-ink) !important; }
+html body #conver-atelier:not(#_) .at-site-feature p { color: var(--site-ink-2) !important; font-size: 15px !important; line-height: 1.6 !important; }
+html body #conver-atelier:not(#_) .at-site-coach strong { font-size: 16px !important; color: var(--site-ink) !important; }
+html body #conver-atelier:not(#_) .at-site-coach span { font-size: 13px !important; color: var(--site-ink-3) !important; }
+html body #conver-atelier:not(#_) .at-site-coach-detail :is(span, p) { font-size: 14px !important; color: var(--site-ink-3) !important; }
+html body #conver-atelier:not(#_) .at-site-footer :is(p, span) { font-size: 13px !important; color: var(--site-ink-3) !important; }
+html body #conver-atelier:not(#_) .at-site-footer nav a { font-size: 14px !important; color: var(--site-ink-2) !important; }
+html body #conver-atelier:not(#_) .at-site-hero .at-site-type-line { font-size: 15px !important; color: var(--site-ink-2) !important; }
+html body #conver-atelier:not(#_) .at-example-feedback > span { font-size: 13px !important; color: var(--site-ink-3) !important; }

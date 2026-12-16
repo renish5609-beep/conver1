@@ -1,13 +1,79 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Manrope:wght@500;600;700&display=swap');
-body{background:#f7f6f2;color:#333d2b;font-family:'DM Sans',sans-serif}
-h1,h2,h3,.logo,.panel-title,.faq-q{font-family:'Manrope',sans-serif;color:#303b28}
-h1{font-size:clamp(30px,5vw,46px);font-weight:600;letter-spacing:-1.5px}
-.logo{background:none;-webkit-text-fill-color:currentColor;letter-spacing:-1px;text-transform:lowercase}
-a,.header a,.footer a{color:#647b4a}.header,.footer,.faq-item{border-color:#dce2d2}
-.container{max-width:1000px;padding:54px 32px}.panel{background:#fff;border-color:#e0e5d8;border-radius:18px;box-shadow:0 7px 25px #2b392007}
-p,li,.meta,.faq-a,.info-line,.legal-links a,label,.footer{color:#6b7760}
-input,textarea,select{background:#fff;border-color:#d6dfca;color:#35422c;font-family:'DM Sans',sans-serif;font-size:16px;min-height:44px}
-.btn-primary{background:linear-gradient(120deg,#303b27,#52633f);color:#fff;font-family:'DM Sans',sans-serif;min-height:46px}
-.error-box{color:#a9313a;background:#fff0f0;border-color:#ebbdc2}.success-box{color:#326346;background:#eff7ee;border-color:#c9dcc0}
-:focus-visible{outline:2px solid #a36d49!important;outline-offset:3px}
-@media(max-width:600px){.container{padding:32px 18px}.header{padding:20px}.panel{padding:20px}.footer{padding:24px 12px}.footer a{display:inline-block;margin:6px}}
+/* Conver — public document pages (privacy, terms, cookies, support, contact).
+   Same tokens and type as the app's design system (conver-ds.css). Fonts are
+   loaded by each page's <link>, not @import, so they don't block rendering. */
+:root {
+  --paper: #f6f5f0; --surface: #ffffff; --surface-2: #efeee7;
+  --ink: #1d2119; --ink-2: #4a5043; --ink-3: #686e60;
+  --line: #e1e0d6; --line-2: #cfcec2;
+  --olive: #2e3727; --olive-700: #3d4934; --olive-50: #eef1e8;
+  --danger: #a8322f; --danger-bg: #f7e5e3; --success: #2f6b45; --success-bg: #e6f1e8;
+  --sans: 'Geist', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --display: 'Instrument Serif', ui-serif, Georgia, serif;
+}
+/* studio-sharp.css (loaded after this file) forces var(--sharp-font) — a font
+   these pages never load. html:root outranks its :root definition. */
+html:root { --sharp-font: var(--sans); }
+html body { background: var(--paper); color: var(--ink); font-family: var(--sans); line-height: 1.65; -webkit-font-smoothing: antialiased; }
+html body .header {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 12px 24px;
+  max-width: 1040px; margin: 0 auto; padding: 22px 32px; border-bottom: 1px solid var(--line);
+}
+html body .header a { color: var(--ink-2); font: 500 14px/1 var(--sans); text-decoration: none; }
+html body .header a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+html body .logo, html body .header a.logo {
+  background: none; -webkit-background-clip: initial; background-clip: initial;
+  -webkit-text-fill-color: currentColor; color: var(--ink);
+  font: 600 22px/1 var(--sans); letter-spacing: -.03em; text-transform: lowercase;
+}
+html body .container { max-width: 720px; margin: 0 auto; padding: 64px 32px 32px; }
+html body:not(#_) h1 { font: 400 clamp(40px, 6vw, 56px)/1.05 var(--display) !important; letter-spacing: -.005em; color: var(--ink); margin-bottom: 10px; }
+html body .meta { color: var(--ink-3); font: 400 14px/1.5 var(--sans); margin-bottom: 40px; }
+html body h2 { font: 600 19px/1.35 var(--sans); letter-spacing: -.01em; color: var(--ink); margin: 40px 0 10px; }
+html body h3 { font: 600 16px/1.4 var(--sans); color: var(--ink); }
+html body p, html body li { color: var(--ink-2); font-size: 16px; line-height: 1.7; margin-bottom: 12px; }
+html body ul { padding-left: 20px; }
+html body :is(p, li) strong { color: var(--ink); font-weight: 600; }
+html body a { color: var(--olive); text-decoration-color: var(--line-2); text-underline-offset: 3px; }
+html body a:hover { text-decoration-color: currentColor; }
+html body .panel {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: none; padding: 24px;
+}
+html body .panel-title { font: 600 16px/1.3 var(--sans); color: var(--ink); letter-spacing: 0; text-transform: none; margin-bottom: 12px; }
+html body label { color: var(--ink); font: 600 14px/1.3 var(--sans); }
+html body :is(input, textarea, select) {
+  width: 100%; min-height: 44px; padding: 10px 12px;
+  background: var(--surface); color: var(--ink);
+  border: 1px solid var(--line-2); border-radius: 8px;
+  font: 400 16px/1.45 var(--sans);
+}
+html body :is(input, textarea, select):focus { outline: none; border-color: var(--olive); box-shadow: 0 0 0 3px rgba(46, 55, 39, .15); }
+html body .btn-primary, html body .email-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 46px; padding: 0 20px; border: 0; border-radius: 8px;
+  background: var(--olive); background-image: none; color: #f6f5f0;
+  font: 600 15px/1 var(--sans); text-decoration: none; cursor: pointer;
+}
+html body .btn-primary:hover, html body .email-btn:hover { background: var(--olive-700); }
+html body .btn-primary:disabled { opacity: .5; cursor: not-allowed; }
+html body .error-box { color: var(--danger); background: var(--danger-bg); border: 1px solid #ebc9c5; border-radius: 8px; padding: 12px 14px; }
+html body .success-box { color: var(--success); background: var(--success-bg); border: 1px solid #c8dccb; border-radius: 8px; padding: 12px 14px; }
+html body :is(.faq-item) { border-color: var(--line); }
+html body :is(.faq-q) { font: 600 16px/1.4 var(--sans); color: var(--ink); }
+html body :is(.faq-a, .info-line, .response-note, .legal-links a) { color: var(--ink-2); }
+html body .contact-card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+html body .footer {
+  max-width: 1040px; margin: 64px auto 0; padding: 28px 32px 40px;
+  border-top: 1px solid var(--line); text-align: center;
+  color: var(--ink-3); font: 400 13px/1.6 var(--sans);
+}
+html body .footer a { color: var(--ink-2); margin: 0 10px; text-decoration: none; }
+html body .footer a:hover { color: var(--ink); text-decoration: underline; }
+:focus-visible { outline: 2px solid var(--olive) !important; outline-offset: 3px; }
+@media (max-width: 600px) {
+  html body .header { padding: 18px 20px; }
+  html body .container { padding: 40px 20px 24px; }
+  html body .panel { padding: 20px; }
+  html body .footer { padding: 24px 16px; }
+  html body .footer a { display: inline-block; margin: 6px; }
+}
