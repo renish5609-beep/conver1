@@ -3396,7 +3396,7 @@ h1, h2, h3 {
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
         <span class="feedback-btn-label">Feedback</span>
       </button>
-      <div class="user-menu user-btn" id="user-menu-btn" onclick="toggleUserMenu()">
+      <div class="user-menu user-btn" id="user-menu-btn" role="button" tabindex="0" aria-label="Account and settings" onclick="toggleUserMenu()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleUserMenu();}">
         <div class="user-avatar" id="user-avatar">?</div>
         <div class="user-email" id="user-email-display" style="font-size:12px;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Not signed in</div>
       </div>
@@ -3617,8 +3617,8 @@ h1, h2, h3 {
         <div class="practice-layout">
           <div>
             <div class="panel" style="margin-bottom:16px">
-              <div class="panel-title">Scenario</div>
-              <div class="scenario-cards" id="scenario-cards"></div>
+              <div class="panel-title" id="scenario-cards-label">Scenario</div>
+              <div class="scenario-cards" id="scenario-cards" role="radiogroup" aria-labelledby="scenario-cards-label"></div>
             </div>
             <div class="panel">
               <div class="panel-title">Your Response</div>
@@ -4463,8 +4463,8 @@ h1, h2, h3 {
             </div>
 
             <div class="panel">
-              <div class="settings-section-title">Default Scenario</div>
-              <div id="settings-scenario-cards" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"></div>
+              <div class="settings-section-title" id="settings-scenario-label">Default Scenario</div>
+              <div id="settings-scenario-cards" role="radiogroup" aria-labelledby="settings-scenario-label" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"></div>
             </div>
             <div class="panel">
               <div class="settings-section-title">Voice & Audio</div>
@@ -7579,14 +7579,28 @@ const FACE_F={
 };
 
 // ── Init UI ───────────────────────────────────────────────────────────────────
+function selectScenarioCard(name){
+  S.scenario=name;
+  document.querySelectorAll('.sc-card').forEach(c=>{
+    const on=c.dataset.scenario===name;
+    c.classList.toggle('active',on);
+    c.setAttribute('aria-checked',on?'true':'false');
+  });
+}
 function initUI(){
   // Scenario cards in practice
   const sc=document.getElementById('scenario-cards');
   SCENARIOS.forEach(s=>{
     const d=document.createElement('div');
-    d.className='sc-card'+(s.name===S.scenario||s.name==='Interview'?' active':'');
-    d.innerHTML=`<div class="sc-icon">${s.icon}</div><div class="sc-name">${s.name}</div><div class="sc-hint">${s.hint}</div>`;
-    d.onclick=()=>{document.querySelectorAll('.sc-card').forEach(c=>c.classList.remove('active'));d.classList.add('active');S.scenario=s.name;updateChips();};
+    const current=SCENARIOS.some(x=>x.name===S.scenario)?S.scenario:'Interview';
+    d.className='sc-card'+(s.name===current?' active':'');
+    d.dataset.scenario=s.name;
+    d.setAttribute('role','radio');
+    d.setAttribute('tabindex','0');
+    d.setAttribute('aria-checked',s.name===current?'true':'false');
+    d.innerHTML=`<div class="sc-icon" aria-hidden="true">${s.icon}</div><div class="sc-name">${s.name}</div><div class="sc-hint">${s.hint}</div>`;
+    d.onclick=()=>{selectScenarioCard(s.name);updateChips();};
+    d.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();d.click();}};
     sc.appendChild(d);
   });
   // Coach profile cards are rendered by renderCoachProfiles() when the AI Profiles page is opened
@@ -7884,17 +7898,27 @@ function checkResponseSubstance(text) {
 }
 
 // Weighted composite score from a session analysis object
+const SKILL_WEIGHTS = { clarity: 0.25, confidence: 0.20, persuasion: 0.25, storytelling: 0.15, conciseness: 0.15 };
+// Scores the model actually returned, as finite numbers. Modes that only score
+// some skills (Debate scores clarity/confidence/persuasion) are not penalised
+// for the skills they never measured.
+function presentSkillScores(analysis) {
+  const out = {};
+  Object.keys(SKILL_WEIGHTS).forEach(k => {
+    const v = Number(analysis && analysis[k]);
+    if (analysis && analysis[k] !== undefined && analysis[k] !== null && analysis[k] !== '' && Number.isFinite(v)) out[k] = v;
+  });
+  return out;
+}
 function calcSessionScore(analysis) {
   if (!analysis) return 0;
-  const { clarity=0, confidence=0, persuasion=0, storytelling=0, conciseness=0 } = analysis;
-  // Weighted: persuasion and clarity matter most
-  return (
-    clarity * 0.25 +
-    confidence * 0.20 +
-    persuasion * 0.25 +
-    storytelling * 0.15 +
-    conciseness * 0.15
-  );
+  const present = presentSkillScores(analysis);
+  const keys = Object.keys(present);
+  if (!keys.length) return 0;
+  // Weighted: persuasion and clarity matter most. Re-normalised over the
+  // skills that were scored, so a full five-skill analysis is unchanged.
+  const totalWeight = keys.reduce((t, k) => t + SKILL_WEIGHTS[k], 0);
+  return keys.reduce((t, k) => t + present[k] * SKILL_WEIGHTS[k], 0) / totalWeight;
 }
 
 // XP earned per session — intricate formula
@@ -7907,7 +7931,8 @@ function calcSessionXP(analysis, wordCount, fillerCount, sessionNumber) {
   let baseXP = Math.round(composite * 8 + 10);
 
   // Quality multiplier — rewards consistency across all skills
-  const scores = [analysis.clarity, analysis.confidence, analysis.persuasion, analysis.storytelling, analysis.conciseness];
+  const scores = Object.values(presentSkillScores(analysis));
+  if (!scores.length) return 0;
   const minScore = Math.min(...scores);
   const maxScore = Math.max(...scores);
   const range = maxScore - minScore;
@@ -8319,6 +8344,17 @@ CRITICAL: Never use asterisks for actions or stage directions. Never write thing
 }
 
 // Plain-language explanation for a failed AI call.
+// Plain-language reason for a voice session that could not start.
+function friendlyVoiceError(e) {
+  const msg = String(e && e.message || '');
+  if (!navigator.onLine) return 'you appear to be offline';
+  if (/NotAllowed|Permission|denied/i.test(msg) || (e && e.name === 'NotAllowedError')) return 'microphone access is blocked — allow it in your browser or device settings';
+  if (/NotFound/i.test(msg) || (e && e.name === 'NotFoundError')) return 'no microphone was found';
+  if (/not configured|unavailable|503/i.test(msg)) return 'live voice is not available right now';
+  if (/429|too many/i.test(msg)) return 'too many sessions were started in a short time — wait a moment';
+  return 'the voice connection failed';
+}
+
 function friendlyAIError(e) {
   const msg = String(e && e.message || '');
   if (!navigator.onLine) return 'You appear to be offline.';
@@ -8829,8 +8865,8 @@ VOICE RULES — CRITICAL:
     await session.start();
   } catch (e) {
     console.error('Failed to start Voice Session:', e);
-    showToast('', e.message || 'Could not start voice session.');
-    activeSpeechEngineSession = null;
+    showToast('', 'The voice session could not start: ' + friendlyVoiceError(e) + '.');
+    if (activeSpeechEngineSession === session) activeSpeechEngineSession = null;
     overlay.classList.remove('active');
     overlay.style.display = 'none';
   }
@@ -9312,8 +9348,10 @@ async function renderDailyChallenge() {
   // Check if already generated today
   const today = tzDateKey();
   const stored = localStorage.getItem('conver_daily_' + today);
-  if (stored) {
-    dailyChallenge = JSON.parse(stored);
+  let storedChallenge = null;
+  try { storedChallenge = stored ? JSON.parse(stored) : null; } catch(e) { storedChallenge = null; }
+  if (storedChallenge && storedChallenge.question) {
+    dailyChallenge = storedChallenge;
     dailyCompleted = localStorage.getItem('conver_daily_done_' + today) === 'true';
     displayDailyChallenge();
     return;
@@ -9345,7 +9383,8 @@ CRITICAL: Never use asterisks for actions or stage directions. Never write thing
     localStorage.setItem('conver_daily_' + today, JSON.stringify(dailyChallenge));
     displayDailyChallenge();
   } catch(e) {
-    document.getElementById('daily-question').textContent = 'Could not generate challenge. Try again.';
+    document.getElementById('daily-question').textContent = "Today's challenge couldn't be generated. " + friendlyAIError(e);
+    if (btn) { btn.textContent = 'Try again'; btn.disabled = false; }
   }
 
   // Update focus areas
@@ -9357,8 +9396,8 @@ function displayDailyChallenge() {
   document.getElementById('daily-eyebrow').textContent = dailyCompleted ? '✓ Completed Today' : "Today's Challenge";
   document.getElementById('daily-question').textContent = dailyChallenge.question;
   document.getElementById('daily-meta').innerHTML = `
-    <span class="tag t-purple">${dailyChallenge.skill}</span>
-    <span class="tag ${dailyChallenge.difficulty==='Hard'?'t-red':dailyChallenge.difficulty==='Easy'?'t-green':'t-amber'}">${dailyChallenge.difficulty}</span>`;
+    <span class="tag t-purple">${escHtml(dailyChallenge.skill)}</span>
+    <span class="tag ${dailyChallenge.difficulty==='Hard'?'t-red':dailyChallenge.difficulty==='Easy'?'t-green':'t-amber'}">${escHtml(dailyChallenge.difficulty)}</span>`;
   if (dailyCompleted) {
     document.getElementById('daily-practice-btn').textContent = '✓ Completed';
     document.getElementById('daily-practice-btn').disabled = true;
@@ -9384,7 +9423,16 @@ function getWeakSpots() {
 }
 
 function startDailyChallenge() {
-  if (!dailyChallenge) return;
+  // No challenge yet (generation failed or is still loading): the button
+  // retries generation instead of silently doing nothing.
+  if (!dailyChallenge) {
+    const btn = document.getElementById('daily-practice-btn');
+    if (btn) { btn.textContent = 'Generating…'; btn.disabled = true; }
+    renderDailyChallenge().finally(() => {
+      if (btn && !dailyCompleted && dailyChallenge) { btn.textContent = 'Practice This →'; btn.disabled = false; }
+    });
+    return;
+  }
   const today = tzDateKey();
   localStorage.setItem('conver_daily_done_' + today, 'true');
   dailyCompleted = true;
@@ -9833,8 +9881,10 @@ async function startDebateVoice() {
   // computed from maxRounds sent below plus the live transcript's user-turn
   // count — same per-round escalation as before, just computed on the other
   // side of the wire now.
-  const systemPrompt = `You are ${debateCoachB}, a sharp debate opponent on the topic: "${debateTopic || 'the assigned topic'}". 2-3 sentences max. No asterisks or stage directions. Speak like you are actually debating live.`;
-  const opener = `Let's debate: ${debateTopic || 'today\'s topic'}. I'll take the opposing position. You go first — make your opening argument.`;
+  const userSide = debateSide === 'against' ? 'AGAINST' : 'FOR';
+  const oppSide = userSide === 'FOR' ? 'AGAINST' : 'FOR';
+  const systemPrompt = `You are ${debateCoachB}, a sharp debate opponent on the topic: "${debateTopic || 'the assigned topic'}". The user argues ${userSide} the motion; you argue ${oppSide} it. Never switch sides. 2-3 sentences max. No asterisks or stage directions. Speak like you are actually debating live.`;
+  const opener = `Let's debate: ${debateTopic || 'today\'s topic'}. You're arguing ${userSide.toLowerCase()}, so I'll argue ${oppSide.toLowerCase()}. You go first — make your opening argument.`;
 
   // KNOWN SIMPLIFICATION: the old pipeline ran a second, parallel LLM call
   // each round for debateCoachA (the user's own coach) to chime in with a
@@ -9874,10 +9924,19 @@ async function startDebateVoice() {
     await session.start();
   } catch (e) {
     console.error('Failed to start Debate voice:', e);
-    showToast('', e.message || 'Could not start voice session.');
-    activeSpeechEngineSession = null;
+    if (activeSpeechEngineSession === session) activeSpeechEngineSession = null;
     overlay.classList.remove('active');
     overlay.style.display = 'none';
+    // Return to setup with the topic and side kept, so the user can retry
+    // instead of being stranded on a live screen with no session behind it.
+    debateRunning = false; debateRound = 0;
+    if (debateFaceAnimA) { cancelAnimationFrame(debateFaceAnimA); debateFaceAnimA = null; }
+    if (debateFaceAnimB) { cancelAnimationFrame(debateFaceAnimB); debateFaceAnimB = null; }
+    if (debateWaveInterval) { clearInterval(debateWaveInterval); debateWaveInterval = null; }
+    document.getElementById('debate-setup-screen').style.display = 'block';
+    document.getElementById('debate-live-screen').style.display = 'none';
+    showBackBtn(false);
+    showToast('', 'The live debate could not start: ' + friendlyVoiceError(e) + '. Your topic is saved.');
   }
 }
 
@@ -10105,7 +10164,7 @@ async function stopDebateListening(){
     else{document.getElementById('debate-global-status').textContent=`Round ${debateRound+1} — keep pushing!`;}
   }catch(e){document.getElementById('debate-global-status').textContent='Error: '+e.message;}
   btn.className='hold-btn idle';btn.textContent='○';
-  if(debateRound>=debateMaxRounds)btn.disabled=true;
+  if(debateRound>=(S.debateRounds||debateMaxRounds))btn.disabled=true;
   else btn.disabled=false;
 }
 
@@ -10365,13 +10424,15 @@ function applySettingsToUI() {
     SCENARIOS.forEach(s => {
       const d = document.createElement('div');
       d.className = 'sc-card' + (s.name === S.scenario ? ' active' : '');
+      d.dataset.scenario = s.name;
+      d.setAttribute('role', 'radio');
+      d.setAttribute('tabindex', '0');
+      d.setAttribute('aria-checked', s.name === S.scenario ? 'true' : 'false');
       d.style.cssText = 'padding:10px;text-align:center';
-      d.innerHTML = `<div class="sc-mini-icon" style="margin:0 auto">${s.icon}</div><div style="font-size:11px;margin-top:4px;font-family:'Space Grotesk',sans-serif;font-weight:600">${s.name}</div>`;
-      d.onclick = () => {
-        document.querySelectorAll('#settings-scenario-cards .sc-card').forEach(c=>c.classList.remove('active'));
-        d.classList.add('active');
-        S.scenario = s.name; updateChips(); saveSettings();
-      };
+      d.innerHTML = `<div class="sc-mini-icon" style="margin:0 auto" aria-hidden="true">${s.icon}</div><div style="font-size:11px;margin-top:4px;font-weight:600">${s.name}</div>`;
+      // Keeps the Practice picker and this one in step (they used to disagree).
+      d.onclick = () => { selectScenarioCard(s.name); updateChips(); saveSettings(); };
+      d.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); d.click(); } };
       sc.appendChild(d);
     });
   }
@@ -11180,10 +11241,11 @@ async function startColdOpenVoice(scenario) {
     await session.start();
   } catch (e) {
     console.error('Failed to start Cold Open voice:', e);
-    showToast('', e.message || 'Could not start voice session.');
-    activeSpeechEngineSession = null;
+    if (activeSpeechEngineSession === session) activeSpeechEngineSession = null;
     overlay.classList.remove('active');
     overlay.style.display = 'none';
+    resetColdOpen();
+    showToast('', 'Cold Open could not start: ' + friendlyVoiceError(e) + '.');
   }
 }
 
@@ -11601,23 +11663,34 @@ function startWarmupVoice(question) {
 
     try {
       const reply = await callAI([{role:'user', content:userText}], sys);
+      // The user pressed End while feedback was loading: the warmup was not
+      // completed, so don't count it or reopen anything.
+      if (!VoiceEngine.active || VoiceEngine.mode !== 'warmup') return;
       _veAddHistory(S.coach, reply, false);
+      // Feedback was delivered, so the warmup counts even if the user closes
+      // the overlay while it is being read aloud.
+      S.sessions++;
+      checkSessionMilestone();
+      updateStreak();
+      updateChips();
+      saveUserData();
       await VoiceEngine._playTTS(reply, null, S.coach);
 
-      // End after coach feedback
+      // Close after coach feedback, unless the user already ended it (or
+      // started something else that now owns the voice overlay).
       setTimeout(() => {
+        if (VoiceEngine.mode !== 'warmup') return;
         VoiceEngine.stop();
         overlay.classList.remove('active');
         overlay.style.display = 'none';
-        // Update streak and session count
-        S.sessions++;
-        checkSessionMilestone();
-        updateStreak();
-        updateChips();
-        saveUserData();
         showToast('', 'Warmup complete!');
       }, 1200);
-    } catch(e) { _veHandleError(e); }
+    } catch(e) {
+      // Let the user answer again — previously this stayed true, so the mic
+      // came back on but every later answer was silently ignored.
+      answered = false;
+      _veHandleError(e);
+    }
   });
 
   // Coach reads the question first
@@ -11683,7 +11756,9 @@ CRITICAL: Never use asterisks for actions or stage directions. Never write thing
     warmupSessionCount++;
     // Warmup grades on a 0-100 scale rather than the 1-10 scale capMinExchanges
     // assumes elsewhere — 40/100 is the equivalent cap (same position as 4/10).
-    let score = Math.min(100, Math.max(0, r.score));
+    const rawScore = Number(r.score);
+    if (!Number.isFinite(rawScore)) throw new Error('The grader returned no score');
+    let score = Math.round(Math.min(100, Math.max(0, rawScore)));
     if (warmupSessionCount < MIN_EXCHANGES_FOR_FULL_SCORE && score > 40) {
       score = 40;
       const remaining = MIN_EXCHANGES_FOR_FULL_SCORE - warmupSessionCount;
@@ -11810,9 +11885,7 @@ async function initAuth() {
     // this session would hit the same missing-profile foreign key error.
     // Ensure the profile row exists before touching stats, same as
     // afterSignIn() does for the normal sign-in path.
-    await fetch('/api/user/profile', {
-      method: 'POST', headers: {'Content-Type':'application/json','Authorization':'Bearer '+(authToken||'')}
-    });
+    await ensureProfile();
     await loadUserData();
     applyAvatarPhoto();
     return;
@@ -12051,12 +12124,25 @@ async function resendVerificationEmail(email) {
   }
 }
 
+// Makes sure the account's profile row exists. A dropped request here used to
+// throw out of sign-in and leave the user on the auth screen with no message;
+// the profile is re-ensured on the next sign-in, so carry on and say so.
+async function ensureProfile() {
+  try {
+    const res = await fetchWithRetry('/api/user/profile', {
+      method: 'POST', headers: {'Content-Type':'application/json','Authorization':'Bearer '+(authToken||'')}
+    });
+    return !!(res && res.ok);
+  } catch (e) {
+    console.warn('Profile check failed:', e);
+    return false;
+  }
+}
+
 async function afterSignIn(freshLogin = false, welcomeMsg = null) {
   currentUser = currentUser || {};
   // Create profile
-  await fetch('/api/user/profile', {
-    method: 'POST', headers: {'Content-Type':'application/json','Authorization':'Bearer '+(authToken||'')}
-  });
+  await ensureProfile();
   // Now that currentUser.id is known, bring this account's own settings/
   // accent/avatar in from their namespaced keys (migrating from the old
   // flat keys on first load) instead of whatever the last account left behind.
@@ -12228,9 +12314,14 @@ async function loadUserData() {
         if (stats.daily_data && stats.daily_data.date === tzDateKey()) {
           if (stats.daily_data.challenge) {
             try { localStorage.setItem('conver_daily_' + stats.daily_data.date, JSON.stringify(stats.daily_data.challenge)); } catch(e) {}
+            // Keep the in-memory copy in step too: a save before the Home page
+            // renders used to upload challenge:null / completed:false and wipe
+            // today's synced challenge for every other device.
+            if (!dailyChallenge) dailyChallenge = stats.daily_data.challenge;
           }
           if (stats.daily_data.completed) {
             try { localStorage.setItem('conver_daily_done_' + stats.daily_data.date, 'true'); } catch(e) {}
+            dailyCompleted = true;
           }
         }
       }
@@ -12306,7 +12397,11 @@ async function saveUserData(allowDecrease) {
     // renderDailyChallenge()) — sync today's snapshot so a second device
     // doesn't regenerate a different question or lose "completed" state.
     const todayKey = tzDateKey();
-    const dailyPayload = { date: todayKey, challenge: dailyChallenge || null, completed: !!dailyCompleted };
+    let dailySnapshot = dailyChallenge;
+    if (!dailySnapshot) { try { dailySnapshot = JSON.parse(localStorage.getItem('conver_daily_' + todayKey) || 'null'); } catch(e) { dailySnapshot = null; } }
+    let dailyDone = !!dailyCompleted;
+    if (!dailyDone) { try { dailyDone = localStorage.getItem('conver_daily_done_' + todayKey) === 'true'; } catch(e) {} }
+    const dailyPayload = { date: todayKey, challenge: dailySnapshot || null, completed: dailyDone };
 
     const res = await fetch('/api/user/stats', {
       method: 'POST',
@@ -12536,11 +12631,22 @@ function obNext() {
   else finishOnboarding();
 }
 
+// Onboarding goals are settings values ('interview', 'social', …); the
+// practice scenario must be one of SCENARIOS' names. Writing the raw goal into
+// S.scenario left no scenario card selected and fell back to the Interview
+// framework for every goal.
+const GOAL_TO_SCENARIO = {
+  interview: 'Interview', pitch: 'Pitch', sales: 'Pitch', negotiation: 'Pitch',
+  public: 'Leadership', leadership: 'Leadership', networking: 'Networking',
+  social: 'Casual', debate: 'Debate'
+};
+function scenarioForGoal(goal) { return GOAL_TO_SCENARIO[goal] || 'Interview'; }
+
 function selectObGoal(val, el) {
   document.querySelectorAll('.ob-goal-card').forEach(c => c.classList.remove('selected'));
   el.classList.add('selected');
   obData.goal = val;
-  S.scenario = val;
+  S.scenario = scenarioForGoal(val);
   const btn = document.getElementById('ob-goal-btn');
   if (btn) btn.disabled = false;
 }
@@ -12556,8 +12662,13 @@ function selectObCoach(name, el) {
 
 function finishOnboarding() {
   try { localStorage.setItem('conver_onboarded', '1'); } catch(e) {}
+  // Populate the settings form from the loaded settings first: saveSettings()
+  // reads every field from it, so an unpopulated form would overwrite the
+  // account's saved preferences with defaults.
+  if (typeof applySettingsToUI === 'function') { try { applySettingsToUI(); } catch(e) {} }
   if (obData.goal) {
-    S.scenario = obData.goal;
+    S.scenario = scenarioForGoal(obData.goal);
+    selectScenarioCard(S.scenario);
     // saveSettings() reads the goal from this select's value, not from
     // S.scenario directly — without this the onboarding goal choice would
     // silently never make it into the synced settings.
