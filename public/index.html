@@ -3022,7 +3022,7 @@ h1, h2, h3 {
   }
 
   /* ── RADAR CANVAS ─────────────────────────────────────── */
-  #radar-canvas { max-width: 160px !important; height: auto !important; }
+  #radar-canvas { max-width: 100% !important; height: auto !important; }
 
   /* ── VOICE / DEBATE / COLD OPEN LIVE SESSION ─────────────
      Voice, Live Debate and Cold Open's "in conversation" screen
@@ -3629,7 +3629,7 @@ h1, h2, h3 {
           </div>
           <div class="panel">
             <div class="panel-title">Session Analysis</div>
-            <div id="results-area"><div class="empty-state"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg><p>Your analysis appears after you submit.</p></div></div>
+            <div id="results-area"><div class="ds-empty"><div class="ds-empty-mark" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10v4m4-7v10m5-14v18m5-14v10m4-7v4"/></svg></div><h3>Nothing analyzed yet</h3><p>Write or paste an answer, then choose Analyze Response. Your coach scores clarity, confidence, persuasion, storytelling and conciseness, and suggests a stronger version.</p></div></div>
           </div>
         </div>
         </div>
@@ -3962,14 +3962,14 @@ h1, h2, h3 {
         </div>
         <!-- Insights section -->
         <div id="insights-tab-insights">
-          <div id="insights-content"><div class="empty-state" style="padding:60px"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg><p>Complete at least one session to see your insights.</p></div></div>
+          <div id="insights-content"><div class="ds-empty"><div class="ds-empty-mark" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10v4m4-7v10m5-14v18m5-14v10m4-7v4"/></svg></div><h3>No insights yet</h3><p>Complete a session and your strongest and weakest skills show up here.</p><button type="button" class="btn-primary" onclick="navTo('practice')">Start a session</button></div></div>
         </div>
         <!-- Skills section -->
         <div id="insights-tab-skills" style="display:none">
           <div class="skills-layout">
             <div class="panel">
               <div class="panel-title">Communication Radar</div>
-              <div style="display:flex;justify-content:center;margin-bottom:20px"><div class="radar-wrap"><canvas id="radar-canvas" width="200" height="200"></canvas></div></div>
+              <div style="display:flex;justify-content:center;margin-bottom:20px"><div class="radar-wrap"><canvas id="radar-canvas" width="280" height="260" role="img" aria-label="Skill levels radar chart; the same values are listed below"></canvas></div></div>
               <div id="skill-bars"></div>
             </div>
             <div>
@@ -4024,7 +4024,7 @@ h1, h2, h3 {
       <!-- HISTORY -->
       <div class="page" id="page-history">
         <div class="section-head"><h2>History</h2><p>All your practice sessions. Click any to view the full report.</p></div>
-        <div class="history-list" id="history-list"><div class="empty-state" style="padding:60px"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg><p>No sessions yet.</p></div></div>
+        <div class="history-list" id="history-list"><div class="ds-empty"><div class="ds-empty-mark" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10v4m4-7v10m5-14v18m5-14v10m4-7v4"/></svg></div><h3>No sessions yet</h3><p>Each practice session is saved here with its full analysis, so you can revisit what your coach said.</p><button type="button" class="btn-primary" onclick="navTo('practice')">Start your first session</button></div></div>
       </div>
 
       <!-- DAILY CHALLENGE — merged into Warmup, kept as an empty hidden shell
@@ -4265,7 +4265,7 @@ h1, h2, h3 {
       <!-- BRIEFING -->
       <div class="page" id="page-briefing">
         <div class="section-head"><h2>Briefing</h2><p>Give your coach context. It feeds into all AI analysis, warmups, and conversations.</p></div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start">
+        <div class="ds-two-col" style="display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start">
           <div class="panel">
             <div class="panel-title">Session Context</div>
             <div class="form-group"><label>What are you preparing for?</label><input type="text" id="b-preparing" placeholder="e.g. Google PM interview Thursday"/></div>
@@ -4273,7 +4273,7 @@ h1, h2, h3 {
             <div class="form-group"><label>What do you want to improve?</label><textarea id="b-improve" style="min-height:90px" placeholder="e.g. I over-explain under pressure..."></textarea></div>
             <button class="btn-primary" onclick="saveBriefing()">Save Briefing</button>
           </div>
-          <div class="panel"><div class="panel-title">Saved Briefing</div><div id="briefing-display"><div class="empty-state" style="padding:28px"><p>No briefing saved yet.</p></div></div></div>
+          <div class="panel"><div class="panel-title">Saved Briefing</div><div id="briefing-display"><p class="ds-muted-note">Nothing saved yet. What you save here is added to every analysis, warmup and conversation.</p></div></div>
         </div>
       </div>
 
@@ -6714,8 +6714,9 @@ CRITICAL: Never use asterisks for actions or stage directions.`
     S.skills.clarity=lerp(S.skills.clarity,verbalScores.clarity*10,lt);
     S.skills.confidence=lerp(S.skills.confidence,verbalScores.confidence*10,lt);
     S.skills.persuasion=lerp(S.skills.persuasion,verbalScores.persuasion*10,lt);
-    S.skills.storytelling=lerp(S.skills.storytelling,(verbalScores.storytelling||5)*10,lt);
-    S.skills.conciseness=lerp(S.skills.conciseness,(verbalScores.conciseness||5)*10,lt);
+    { const p = presentSkillScores(verbalScores);
+      if (p.storytelling !== undefined) S.skills.storytelling=lerp(S.skills.storytelling,p.storytelling*10,lt);
+      if (p.conciseness !== undefined) S.skills.conciseness=lerp(S.skills.conciseness,p.conciseness*10,lt); }
   }
   updateStreak();
 
@@ -7886,6 +7887,22 @@ function presentSkillScores(analysis) {
   });
   return out;
 }
+// Debate and Cold Open never measure storytelling or conciseness. Older saved
+// rows carry a placeholder 5 for those columns; ignore it when reading back.
+const UNMEASURED_BY_MODE = { 'Debate': ['storytelling','conciseness'], 'Cold Open': ['storytelling','conciseness'] };
+function measuredOnly(scenario, scores) {
+  const out = { ...(scores || {}) };
+  (UNMEASURED_BY_MODE[scenario] || []).forEach(k => { delete out[k]; });
+  return out;
+}
+// The one session score shown everywhere (History, Insights, trend): the
+// coach's composite when it gave one, else the weighted mean of the skills
+// it scored. null when nothing was scored.
+function sessionDisplayScore(analysis) {
+  const c = Number(analysis && analysis.composite);
+  if (analysis && analysis.composite !== undefined && analysis.composite !== null && analysis.composite !== '' && Number.isFinite(c)) return c;
+  return Object.keys(presentSkillScores(analysis)).length ? calcSessionScore(analysis) : null;
+}
 function calcSessionScore(analysis) {
   if (!analysis) return 0;
   const present = presentSkillScores(analysis);
@@ -8117,7 +8134,7 @@ function selectProfile(name,silent=false){
 function renderBriefing(b){
   const p=b&&b.preparing||'', r=b&&b.role||'', i=b&&b.improve||'';
   const display=document.getElementById('briefing-display');
-  if(display) display.innerHTML=(p||r||i)?`<div class="result-block" style="margin-bottom:0"><h4>Active briefing</h4>${p?`<div class="bullet"><span><strong>Preparing for:</strong> ${escHtml(p)}</span></div>`:''} ${r?`<div class="bullet"><span><strong>Background:</strong> ${escHtml(r)}</span></div>`:''} ${i?`<div class="bullet"><span><strong>Focus:</strong> ${escHtml(i)}</span></div>`:''}</div>`:'';
+  if(display) display.innerHTML=(p||r||i)?`<div class="result-block" style="margin-bottom:0"><h4>Active briefing</h4>${p?`<div class="bullet"><span><strong>Preparing for:</strong> ${escHtml(p)}</span></div>`:''} ${r?`<div class="bullet"><span><strong>Background:</strong> ${escHtml(r)}</span></div>`:''} ${i?`<div class="bullet"><span><strong>Focus:</strong> ${escHtml(i)}</span></div>`:''}</div>`:'<p class="ds-muted-note">Nothing saved yet. What you save here is added to every analysis, warmup and conversation.</p>';
   const ctx=document.getElementById('companion-ctx');
   if(ctx) ctx.innerHTML=(p||r||i)?`<strong>${escHtml(p||'Session briefed')}</strong><br>${r?`<span style="color:var(--muted2)">Role: ${escHtml(r)}</span><br>`:''}${i?`<span style="color:var(--muted2)">Focus: ${escHtml(i)}</span>`:''}`:ctx.innerHTML;
 }
@@ -8495,57 +8512,66 @@ function scrollChat(){document.getElementById('chat-messages').scrollTop=999999;
 
 // ── Skills & Radar ────────────────────────────────────────────────────────────
 function renderSkills(){
-  const skills=[
-    {name:'Clarity',key:'clarity',color:'var(--accent2)'},
-    {name:'Confidence',key:'confidence',color:'var(--accent3)'},
-    {name:'Persuasion',key:'persuasion',color:'var(--green)'},
-    {name:'Storytelling',key:'storytelling',color:'var(--amber)'},
-    {name:'Conciseness',key:'conciseness',color:'var(--red)'},
-  ];
-  document.getElementById('skill-bars').innerHTML=skills.map(s=>`
-    <div class="skill-row">
-      <div class="skill-name">${s.name}</div>
-      <div class="skill-bar-wrap"><div class="skill-bar-fill" style="width:${S.skills[s.key]}%;background:${s.color}"></div></div>
-      <div class="skill-val">${Math.round(S.skills[s.key])}</div>
-    </div>`).join('');
+  const skills=[['clarity','Clarity'],['confidence','Confidence'],['persuasion','Persuasion'],['storytelling','Storytelling'],['conciseness','Conciseness']];
+  // S.skills is a 0–100 level that leans toward recent sessions; shown on the
+  // same /10 scale as every score in the app.
+  document.getElementById('skill-bars').innerHTML=skills.map(([key,name])=>{
+    const v=Math.max(0,Math.min(100,Number(S.skills&&S.skills[key])||0));
+    return `<div class="skill-row">
+      <div class="skill-name">${name}</div>
+      <div class="skill-bar-wrap" aria-hidden="true"><div class="skill-bar-fill" style="width:${v}%"></div></div>
+      <div class="skill-val">${v?(v/10).toFixed(1):'–'}</div>
+    </div>`;}).join('');
   renderStreakDays();
-  // Score breakdown
   if(S.sessions){
     const level=getLevelFromXP(S.xp||0);
     const tier=getLevelTier(level);
     const prog=getXPProgress(S.xp||0);
+    const avgOf=arr=>{const v=(arr||[]).map(Number).filter(Number.isFinite);return v.length?(v.reduce((t,x)=>t+x,0)/v.length).toFixed(1)+'/10':'Not scored yet';};
+    const pct=level>=50?100:Math.max(0,Math.min(100,Math.round(prog.current/Math.max(1,prog.needed)*100)));
     document.getElementById('score-breakdown').innerHTML=`
-      <div style="text-align:center;padding:16px 0">
-        <div style="font-family:'Space Grotesk',sans-serif;font-size:48px;font-weight:800;color:${tier.color};letter-spacing:-2px;line-height:1">Lv.${level}</div>
-        <div style="font-size:13px;color:var(--muted);font-family:'DM Mono',monospace;margin-top:4px">${tier.name}</div>
-        <div style="font-size:13px;color:var(--muted2);margin-top:8px">${level>=50?'Max level — Elite communicator':`${prog.current.toLocaleString()} / ${prog.needed.toLocaleString()} XP to Level ${level+1}`}</div>
+      <div class="ds-level">
+        <div class="ds-level-num">Level ${level}</div>
+        <div class="ds-level-tier">${escHtml(tier.name)}</div>
+        <div class="ds-meter-track" role="progressbar" aria-label="Progress to the next level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><div class="ds-meter-fill" style="width:${pct}%"></div></div>
+        <div class="ds-level-xp">${level>=50?'Maximum level reached':`${prog.current.toLocaleString()} of ${prog.needed.toLocaleString()} XP to level ${level+1}`}</div>
       </div>
-      <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border);font-size:12.5px;color:var(--muted2);line-height:1.8">
-        <div>Sessions analyzed: <strong style="color:var(--text)">${S.sessions}</strong></div>
-        <div>Avg clarity: <strong style="color:var(--accent2)">${S.scores.clarity.length?(S.scores.clarity.reduce((a,b)=>a+b,0)/S.scores.clarity.length).toFixed(1):'-'}/10</strong></div>
-        <div>Avg confidence: <strong style="color:var(--accent3)">${S.scores.confidence.length?(S.scores.confidence.reduce((a,b)=>a+b,0)/S.scores.confidence.length).toFixed(1):'-'}/10</strong></div>
-        <div>Avg persuasion: <strong style="color:var(--green)">${S.scores.persuasion.length?(S.scores.persuasion.reduce((a,b)=>a+b,0)/S.scores.persuasion.length).toFixed(1):'-'}/10</strong></div>
-      </div>`;
+      <dl class="ds-kv">
+        <div><dt>Sessions analyzed</dt><dd>${Number(S.sessions)||0}</dd></div>
+        <div><dt>Average clarity</dt><dd>${avgOf(S.scores.clarity)}</dd></div>
+        <div><dt>Average confidence</dt><dd>${avgOf(S.scores.confidence)}</dd></div>
+        <div><dt>Average persuasion</dt><dd>${avgOf(S.scores.persuasion)}</dd></div>
+      </dl>`;
   }
 }
 
+// The last seven days, ending today. A day is filled only if the current
+// streak covers it, counted back from the last day the user practiced.
 function renderStreakDays(){
-  const days=['M','T','W','T','F','S','S'];
-  const today=new Date().getDay();
   document.getElementById('streak-num').textContent=S.streak;
-  document.getElementById('streak-days').innerHTML=days.map((d,i)=>{
-    const isToday=(i+1)%7===today%7;
-    const done=S.streak>0&&i<Math.min(S.streak,7);
-    const cls=isToday?'sd-today':done?'sd-done':'sd-empty';
-    return`<div class="streak-day ${cls}">${d}</div>`;
-  }).join('');
+  const last=localStorage.getItem(userStorageKey('conver_last_session_date'));
+  const anchor=last===tzDateKey()?0:last===tzDateKey(-1)?-1:null;
+  const streak=Number(S.streak)||0;
+  const cells=[];
+  for(let off=-6;off<=0;off++){
+    const d=new Date(Date.now()+off*86400000);
+    const done=anchor!==null&&off<=anchor&&off>anchor-streak;
+    const label=d.toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric'})+(done?', practiced':', no session');
+    cells.push(`<div class="streak-day ${done?'sd-done':'sd-empty'}${off===0?' sd-today':''}" title="${label}" aria-label="${label}">${d.toLocaleDateString('en-US',{weekday:'narrow'})}</div>`);
+  }
+  const row=document.getElementById('streak-days');
+  row.setAttribute('role','list');
+  row.innerHTML=cells.map(c=>c.replace('<div class','<div role="listitem" class')).join('');
 }
 
 function drawRadar(){
   const canvas=document.getElementById('radar-canvas');
   if(!canvas)return;
+  // Draw at device resolution and leave room for the axis labels.
+  const W=280,H=260,cx=140,cy=134,maxR=86,dpr=Math.min(window.devicePixelRatio||1,3);
+  if(canvas.width!==W*dpr){canvas.width=W*dpr;canvas.height=H*dpr;canvas.style.width=W+'px';canvas.style.aspectRatio=W+' / '+H;}
   const ctx=canvas.getContext('2d');
-  const W=200,H=200,cx=100,cy=100,maxR=80;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
   ctx.clearRect(0,0,W,H);
   const skills=['clarity','confidence','persuasion','storytelling','conciseness'];
   const labels=['Clarity','Confidence','Persuasion','Story','Concise'];
@@ -8556,10 +8582,10 @@ function drawRadar(){
   for(let r=1;r<=4;r++){
     ctx.beginPath();
     for(let i=0;i<n;i++){const a=-Math.PI/2+i*angleStep;const radius=(r/4)*maxR;if(i===0)ctx.moveTo(cx+Math.cos(a)*radius,cy+Math.sin(a)*radius);else ctx.lineTo(cx+Math.cos(a)*radius,cy+Math.sin(a)*radius);}
-    ctx.closePath();ctx.strokeStyle='rgba(255,255,255,0.07)';ctx.lineWidth=1;ctx.stroke();
+    ctx.closePath();ctx.strokeStyle='rgba(29,33,25,0.10)';ctx.lineWidth=1;ctx.stroke();
   }
   // Axes
-  for(let i=0;i<n;i++){const a=-Math.PI/2+i*angleStep;ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+Math.cos(a)*maxR,cy+Math.sin(a)*maxR);ctx.strokeStyle='rgba(255,255,255,0.1)';ctx.lineWidth=1;ctx.stroke();}
+  for(let i=0;i<n;i++){const a=-Math.PI/2+i*angleStep;ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+Math.cos(a)*maxR,cy+Math.sin(a)*maxR);ctx.strokeStyle='rgba(29,33,25,0.12)';ctx.lineWidth=1;ctx.stroke();}
   // Data
   ctx.beginPath();
   skills.forEach((s,i)=>{
@@ -8568,15 +8594,15 @@ function drawRadar(){
     if(i===0)ctx.moveTo(cx+Math.cos(a)*val,cy+Math.sin(a)*val);
     else ctx.lineTo(cx+Math.cos(a)*val,cy+Math.sin(a)*val);
   });
-  ctx.closePath();ctx.fillStyle=`rgba(${getAccentRGB()},0.15)`;ctx.fill();ctx.strokeStyle=`rgba(${getAccentRGB()},0.6)`;ctx.lineWidth=2;ctx.stroke();
+  ctx.closePath();ctx.fillStyle='rgba(61,73,52,0.14)';ctx.fill();ctx.strokeStyle='#3d4934';ctx.lineWidth=2;ctx.stroke();
   // Dots + labels
   skills.forEach((s,i)=>{
     const a=-Math.PI/2+i*angleStep;const val=(S.skills[s]/100)*maxR;
     ctx.beginPath();ctx.arc(cx+Math.cos(a)*val,cy+Math.sin(a)*val,4,0,Math.PI*2);
-    ctx.fillStyle=colors[i];ctx.fill();
+    ctx.fillStyle='#3d4934';ctx.fill();
     // Label
-    const lx=cx+Math.cos(a)*(maxR+16);const ly=cy+Math.sin(a)*(maxR+16);
-    ctx.font='10px DM Mono, monospace';ctx.fillStyle='rgba(160,170,191,0.8)';ctx.textAlign='center';ctx.textBaseline='middle';
+    const lx=cx+Math.cos(a)*(maxR+22);const ly=cy+Math.sin(a)*(maxR+16);
+    ctx.font='500 11px Geist, system-ui, sans-serif';ctx.fillStyle='#565c50';ctx.textAlign='center';ctx.textBaseline='middle';
     ctx.fillText(labels[i],lx,ly);
   });
 }
@@ -9002,8 +9028,9 @@ async function scoreVoiceSession() {
     S.skills.clarity=lerp(S.skills.clarity,r.clarity*10,lt);
     S.skills.confidence=lerp(S.skills.confidence,r.confidence*10,lt);
     S.skills.persuasion=lerp(S.skills.persuasion,r.persuasion*10,lt);
-    S.skills.storytelling=lerp(S.skills.storytelling,(r.storytelling||5)*10,lt);
-    S.skills.conciseness=lerp(S.skills.conciseness,(r.conciseness||5)*10,lt);
+    { const p = presentSkillScores(r);
+      if (p.storytelling !== undefined) S.skills.storytelling=lerp(S.skills.storytelling,p.storytelling*10,lt);
+      if (p.conciseness !== undefined) S.skills.conciseness=lerp(S.skills.conciseness,p.conciseness*10,lt); }
     updateStreak();
 
     const newSession = {
@@ -9011,7 +9038,7 @@ async function scoreVoiceSession() {
       question: '', text: S.voiceChatHistory.filter(m=>m.role==='user').map(m=>m.content).join(' | '),
       analysis: {
         clarity:r.clarity, confidence:r.confidence, persuasion:r.persuasion,
-        storytelling:r.storytelling||5, conciseness:r.conciseness||5,
+        ...presentSkillScores({storytelling:r.storytelling, conciseness:r.conciseness}),
         strengths:[r.top_strength], improvements:[r.top_improvement],
         rewrite:'', overall:r.verdict, filler_feedback:''
       },
@@ -9041,130 +9068,83 @@ function renderInsights() {
   const el = document.getElementById('insights-content');
   if (!el) return;
   if (!S.history || !S.history.length) {
-    el.innerHTML = `
-      <div style="text-align:center;padding:80px 40px">
-        <div style="font-size:52px;margin-bottom:16px;opacity:0.4"></div>
-        <div style="font-family:'Italiana',serif;font-size:28px;color:var(--text);margin-bottom:8px">No data yet.</div>
-        <p style="font-size:14px;color:var(--muted2);margin-bottom:24px">Complete your first session to unlock insights, patterns, and trends.</p>
-        <button class="btn-primary" onclick="navTo('practice')" style="max-width:220px">Start First Session →</button>
-      </div>`;
+    el.innerHTML = dsEmptyState('No insights yet', 'Complete a session and your strongest and weakest skills show up here.', 'Start a session', "navTo('practice')");
     return;
   }
-
-  const avg = arr => arr.length ? (arr.reduce((a,b)=>a+b,0)/arr.length).toFixed(1) : 0;
-  const ac = parseFloat(avg(S.scores.clarity));
-  const aco = parseFloat(avg(S.scores.confidence));
-  const ap = parseFloat(avg(S.scores.persuasion));
-  const overallAvg = ((ac+aco+ap)/3).toFixed(1);
-
-  // Session type breakdown
-  const byType = {};
-  S.history.forEach(h => { byType[h.scenario] = (byType[h.scenario]||0)+1; });
-  const topType = Object.entries(byType).sort((a,b)=>b[1]-a[1])[0]||['—',0];
-
-  // Score trend — last 10
-  const last10 = S.history.slice(0,10).reverse();
-  const trendBars = last10.map(h => {
-    const a = ((h.analysis.clarity+h.analysis.confidence+h.analysis.persuasion)/3);
-    const pct = (a/10*100).toFixed(0);
-    const color = a >= 8 ? 'var(--green)' : a >= 6 ? 'var(--accent)' : 'var(--amber)';
-    return `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px">
-      <div style="font-size:9px;color:var(--muted);font-family:'DM Mono',monospace">${a.toFixed(1)}</div>
-      <div style="width:100%;background:rgba(255,255,255,0.05);border-radius:4px 4px 0 0;height:${pct*0.7}px;min-height:4px;background:${color};opacity:0.8"></div>
-      <div style="font-size:9px;color:var(--muted);font-family:'DM Mono',monospace">${(h.scenario||'').slice(0,3)}</div>
-    </div>`;
-  }).join('');
-
-  // Best and worst sessions
-  const sorted = [...S.history].sort((a,b) => {
-    const sa = (a.analysis.clarity+a.analysis.confidence+a.analysis.persuasion)/3;
-    const sb = (b.analysis.clarity+b.analysis.confidence+b.analysis.persuasion)/3;
-    return sb - sa;
+  // Everything below is computed from saved sessions only, using the skills
+  // each session actually scored (Debate and Cold Open score three of five).
+  const sessions = S.history.filter(h => h && h.analysis);
+  const fmt = n => (Math.round(n * 10) / 10).toFixed(1);
+  const mean = arr => arr.length ? arr.reduce((t, v) => t + v, 0) / arr.length : null;
+  const scored = sessions.map(h => ({ h, score: sessionDisplayScore(h.analysis), skills: presentSkillScores(h.analysis) })).filter(x => x.score !== null);
+  const avgScore = mean(scored.map(x => x.score));
+  const skills = [['clarity','Clarity'],['confidence','Confidence'],['persuasion','Persuasion'],['storytelling','Storytelling'],['conciseness','Conciseness']].map(([key, name]) => {
+    const vals = scored.map(x => x.skills[key]).filter(v => v !== undefined);
+    return { key, name, avg: mean(vals), n: vals.length };
   });
-  const best = sorted[0];
-  const worst = sorted[sorted.length-1];
-
-  // Skill gap analysis
-  const skillGaps = [
-    {name:'Clarity', score:ac, color:'var(--accent2)'},
-    {name:'Confidence', score:aco, color:'var(--accent3)'},
-    {name:'Persuasion', score:ap, color:'var(--green)'},
-    {name:'Storytelling', score:parseFloat(avg(S.history.map(h=>h.analysis.storytelling||0))), color:'var(--amber)'},
-    {name:'Conciseness', score:parseFloat(avg(S.history.map(h=>h.analysis.conciseness||0))), color:'var(--accent4)'},
-  ].sort((a,b)=>a.score-b.score);
-  const weakest = skillGaps[0];
-  const strongest = skillGaps[skillGaps.length-1];
+  const measured = skills.filter(k => k.avg !== null).sort((x, y) => x.avg - y.avg);
+  const weakest = measured[0], strongest = measured[measured.length - 1];
+  const byType = {};
+  sessions.forEach(h => { const k = h.scenario || 'Practice'; byType[k] = (byType[k] || 0) + 1; });
+  const types = Object.entries(byType).sort((x, y) => y[1] - x[1]);
+  const best = scored.slice().sort((x, y) => y.score - x.score)[0];
+  const trend = scored.slice(0, 10).reverse();
+  const excerpt = t => { const str = String(t || ''); return str.length > 90 ? str.slice(0, 90).trimEnd() + '…' : str; };
 
   el.innerHTML = `
-    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px">
-      <div style="background:var(--s1);border:1px solid var(--border);border-radius:14px;padding:18px;text-align:center">
-        <div style="font-family:'Space Grotesk',sans-serif;font-size:28px;font-weight:800;color:var(--accent3);letter-spacing:-1px">${S.sessions}</div>
-        <div style="font-size:10px;color:var(--muted);font-family:'DM Mono',monospace;text-transform:uppercase;letter-spacing:1px;margin-top:4px">Total Sessions</div>
-      </div>
-      <div style="background:var(--s1);border:1px solid var(--border);border-radius:14px;padding:18px;text-align:center">
-        <div style="font-family:'Space Grotesk',sans-serif;font-size:28px;font-weight:800;color:var(--green);letter-spacing:-1px">${overallAvg}</div>
-        <div style="font-size:10px;color:var(--muted);font-family:'DM Mono',monospace;text-transform:uppercase;letter-spacing:1px;margin-top:4px">Avg Score</div>
-      </div>
-      <div style="background:var(--s1);border:1px solid var(--border);border-radius:14px;padding:18px;text-align:center">
-        <div style="font-family:'Space Grotesk',sans-serif;font-size:28px;font-weight:800;color:var(--amber);letter-spacing:-1px">${S.streak}</div>
-        <div style="font-size:10px;color:var(--muted);font-family:'DM Mono',monospace;text-transform:uppercase;letter-spacing:1px;margin-top:4px">Day Streak</div>
-      </div>
-      <div style="background:var(--s1);border:1px solid var(--border);border-radius:14px;padding:18px;text-align:center">
-        <div style="font-family:'Space Grotesk',sans-serif;font-size:28px;font-weight:800;color:var(--accent2);letter-spacing:-1px">Lv.${getLevelFromXP(S.xp||0)}</div>
-        <div style="font-size:10px;color:var(--muted);font-family:'DM Mono',monospace;text-transform:uppercase;letter-spacing:1px;margin-top:4px">Current Level</div>
+    <dl class="ds-stat-row ds-insights-stats">
+      <div><dt>Sessions</dt><dd>${Number(S.sessions) || sessions.length}</dd></div>
+      <div><dt>Average score</dt><dd>${avgScore === null ? '–' : fmt(avgScore)}<span class="ds-unit">/10</span></dd></div>
+      <div><dt>Day streak</dt><dd>${Number(S.streak) || 0}</dd></div>
+      <div><dt>Level</dt><dd>${getLevelFromXP(S.xp || 0)}</dd></div>
+    </dl>
+
+    <div class="ds-insights-grid">
+      <section class="panel ds-insights-skills" aria-labelledby="ins-skills-h">
+        <h3 class="panel-title" id="ins-skills-h">Skill averages</h3>
+        <ul class="ds-meter-list">
+          ${skills.map(k => `<li class="ds-meter">
+            <div class="ds-meter-head"><span>${k.name}</span><span class="ds-meter-val">${k.avg === null ? 'Not scored yet' : fmt(k.avg) + '/10'}</span></div>
+            <div class="ds-meter-track" aria-hidden="true"><div class="ds-meter-fill" style="width:${k.avg === null ? 0 : Math.max(0, Math.min(100, k.avg * 10))}%"></div></div>
+            ${k.avg === null ? '' : `<div class="ds-meter-note">${k.n} session${k.n === 1 ? '' : 's'}</div>`}
+          </li>`).join('')}
+        </ul>
+      </section>
+      <div class="ds-insights-side">
+        ${weakest ? `<section class="panel">
+          <h3 class="panel-title">Focus next</h3>
+          <p class="ds-insight-lead">${weakest.name}</p>
+          <p class="ds-insight-body">Your lowest average at ${fmt(weakest.avg)}/10 across ${weakest.n} session${weakest.n === 1 ? '' : 's'}.</p>
+          <button type="button" class="btn-ghost" onclick="navTo('practice')">Practice now</button>
+        </section>` : ''}
+        ${strongest && measured.length > 1 ? `<section class="panel">
+          <h3 class="panel-title">Strongest skill</h3>
+          <p class="ds-insight-lead">${strongest.name}</p>
+          <p class="ds-insight-body">Averaging ${fmt(strongest.avg)}/10. Build your answers on it.</p>
+        </section>` : ''}
       </div>
     </div>
 
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px">
-      <div style="background:var(--s1);border:1px solid var(--border);border-radius:14px;padding:20px">
-        <div style="font-family:'Space Grotesk',sans-serif;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.5px;color:var(--muted2);margin-bottom:16px">Skill Averages</div>
-        ${skillGaps.slice().reverse().map(s=>`
-          <div style="margin-bottom:12px">
-            <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:5px">
-              <span style="color:var(--muted2)">${s.name}</span>
-              <span style="font-family:'DM Mono',monospace;color:var(--text);font-weight:600">${s.score||0}/10</span>
-            </div>
-            <div style="background:rgba(255,255,255,0.05);border-radius:6px;height:7px;overflow:hidden">
-              <div style="height:100%;border-radius:6px;background:${s.color};width:${(s.score||0)*10}%;transition:width 1s ease"></div>
-            </div>
-          </div>
-        `).join('')}
-      </div>
-      <div style="display:flex;flex-direction:column;gap:14px">
-        <div style="background:var(--s1);border:1px solid var(--border);border-radius:14px;padding:20px;flex:1">
-          <div style="font-family:'Space Grotesk',sans-serif;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.5px;color:var(--muted2);margin-bottom:12px">Focus Area</div>
-          <div style="font-family:'Italiana',serif;font-size:22px;color:var(--red);margin-bottom:4px">${weakest.name}</div>
-          <div style="font-size:12.5px;color:var(--muted2)">Your lowest-scoring skill at ${weakest.score||0}/10. Focus here for fastest improvement.</div>
-          <button class="btn-ghost" onclick="navTo('practice')" style="margin-top:12px;font-size:12px;padding:7px 14px">Practice ${weakest.name} →</button>
-        </div>
-        <div style="background:var(--s1);border:1px solid var(--border);border-radius:14px;padding:20px;flex:1">
-          <div style="font-family:'Space Grotesk',sans-serif;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.5px;color:var(--muted2);margin-bottom:12px">Your Strength</div>
-          <div style="font-family:'Italiana',serif;font-size:22px;color:var(--green);margin-bottom:4px">${strongest.name}</div>
-          <div style="font-size:12.5px;color:var(--muted2)">Strongest at ${strongest.score||0}/10. Use this as your foundation.</div>
-        </div>
-      </div>
-    </div>
+    ${trend.length > 1 ? `<section class="panel ds-trend-panel" aria-labelledby="ins-trend-h">
+      <h3 class="panel-title" id="ins-trend-h">Last ${trend.length} sessions</h3>
+      <ol class="ds-trend" aria-label="Session scores, oldest to newest">
+        ${trend.map(x => `<li><span class="ds-trend-val">${fmt(x.score)}</span><span class="ds-trend-bar" style="height:${Math.max(4, Math.round(x.score * 8))}px" aria-hidden="true"></span><span class="ds-trend-label">${escHtml(x.h.scenario || 'Practice')}</span></li>`).join('')}
+      </ol>
+    </section>` : ''}
 
-    <div style="background:var(--s1);border:1px solid var(--border);border-radius:14px;padding:20px;margin-bottom:14px">
-      <div style="font-family:'Space Grotesk',sans-serif;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.5px;color:var(--muted2);margin-bottom:16px">Score Trend — Last ${last10.length} Sessions</div>
-      <div style="display:flex;gap:6px;align-items:flex-end;height:80px">${trendBars}</div>
-    </div>
-
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
-      <div style="background:var(--s1);border:1px solid rgba(45,212,160,0.2);border-radius:14px;padding:18px">
-        <div style="font-size:10px;color:var(--green);font-family:'DM Mono',monospace;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px">Best Session</div>
-        ${best ? `
-          <div style="font-size:13px;color:var(--text);font-weight:600;margin-bottom:4px">${best.scenario} · ${best.coach}</div>
-          <div style="font-size:11.5px;color:var(--muted2);margin-bottom:8px">"${(best.text||'').slice(0,60)}${best.text.length>60?'…':''}"</div>
-          <div style="font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:700;color:var(--green)">${((best.analysis.clarity+best.analysis.confidence+best.analysis.persuasion)/3).toFixed(1)}/10</div>
-        ` : '<div style="color:var(--muted)">No sessions yet</div>'}
-      </div>
-      <div style="background:var(--s1);border:1px solid rgba(248,113,113,0.2);border-radius:14px;padding:18px">
-        <div style="font-size:10px;color:var(--red);font-family:'DM Mono',monospace;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px">Most Practiced</div>
-        <div style="font-family:'Italiana',serif;font-size:22px;color:var(--text);margin-bottom:4px">${topType[0]}</div>
-        <div style="font-size:12.5px;color:var(--muted2)">${topType[1]} session${topType[1]!==1?'s':''} in this mode</div>
-        ${Object.entries(byType).map(([k,v])=>`<div style="font-size:11.5px;color:var(--muted);margin-top:4px;font-family:'DM Mono',monospace">${k}: ${v}</div>`).join('')}
-      </div>
+    <div class="ds-insights-grid ds-insights-grid-even">
+      ${best ? `<section class="panel">
+        <h3 class="panel-title">Best session</h3>
+        <p class="ds-insight-lead">${fmt(best.score)}/10</p>
+        <p class="ds-insight-body">${escHtml(best.h.scenario || 'Practice')}${best.h.coach ? ' · ' + escHtml(best.h.coach) : ''}</p>
+        ${best.h.text ? `<p class="ds-insight-quote">“${escHtml(excerpt(best.h.text))}”</p>` : ''}
+      </section>` : ''}
+      <section class="panel">
+        <h3 class="panel-title">By mode</h3>
+        <ul class="ds-mode-list">
+          ${types.map(([k, v]) => `<li><span>${escHtml(k)}</span><span>${v}</span></li>`).join('')}
+        </ul>
+      </section>
     </div>
   `;
 }
@@ -9194,8 +9174,8 @@ function renderHistory(){
   el.innerHTML=S.history.map((h,i)=>{
     const a=h.analysis||{};
     const c=num(a.clarity),co=num(a.confidence),p=num(a.persuasion);
-    const parts=[c,co,p].filter(v=>v!==null);
-    const avg=num(a.composite)??(parts.length?Math.round(parts.reduce((x,y)=>x+y,0)/parts.length*10)/10:null);
+    const score=sessionDisplayScore(a);
+    const avg=score===null?null:score.toFixed(1);
     const text=String(h.text||'');
     const q=String(h.question||'');
     return `<button type="button" class="history-item" onclick="openReport(S.history[${i}])">
@@ -9697,11 +9677,13 @@ function initToneDetector() {
   if (!existing) {
     const div = document.createElement('div');
     div.id = 'tone-display';
-    div.style.cssText = 'margin-top:10px;display:none';
+    div.className = 'ds-tone';
+    div.style.display = 'none';
+    div.setAttribute('aria-live', 'polite');
     div.innerHTML = `
-      <div style="font-size:10px;color:var(--muted);font-family:'DM Mono',monospace;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px">Live Tone Analysis</div>
-      <div id="tone-pills" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px"></div>
-      <div style="font-size:12.5px;color:var(--muted2)" id="tone-summary"></div>`;
+      <div class="ds-tone-label">Tone so far</div>
+      <div id="tone-pills" class="ds-tone-list"></div>
+      <div class="ds-tone-summary" id="tone-summary"></div>`;
     textarea.parentNode.insertBefore(div, textarea.nextSibling);
   }
   textarea.addEventListener('input', () => {
@@ -9716,27 +9698,30 @@ function initToneDetector() {
 async function analyzeTone(text) {
   lastToneText = text;
   const display = document.getElementById('tone-display');
-  display.style.display = 'block';
   const prompt = `Analyze the tone of this text in 1-2 seconds. Return ONLY JSON:
 {"tones":[{"label":"<tone>","strength":"<high|medium|low>","color":"<green|amber|red|blue|purple>"}],"summary":"<one sentence>"}
 Max 4 tones. Text: "${text.slice(0, 300)}"
 No markdown.`;
   try {
     let raw = await callAI([{role:'user',content:prompt}]);
+    // A newer edit already asked again; never paint a stale reading over it.
+    if (text !== lastToneText) return;
     raw = raw.replace(/\`\`\`json|\`\`\`/g,'').trim();
     const m = raw.match(/\{[\s\S]*\}/);
-    if (!m) return;
+    if (!m) throw new Error('No tone data');
     const data = JSON.parse(m[0]);
-    const colorMap = {green:'var(--green)',amber:'var(--amber)',red:'var(--red)',blue:'var(--accent2)',purple:'var(--accent3)'};
-    const bgMap = {green:'rgba(52,211,153,0.1)',amber:'rgba(251,191,36,0.08)',red:'rgba(248,113,113,0.08)',blue:'rgba(79,195,247,0.08)',purple:'rgba(167,139,250,0.1)'};
-    const borderMap = {green:'rgba(52,211,153,0.25)',amber:'rgba(251,191,36,0.2)',red:'rgba(248,113,113,0.2)',blue:'rgba(79,195,247,0.2)',purple:'rgba(167,139,250,0.2)'};
-    document.getElementById('tone-pills').innerHTML = asList([]).concat(Array.isArray(data.tones)?data.tones:[]).map(t => `
-      <span class="tone-pill" style="color:${colorMap[t.color]||'var(--muted2)'};background:${bgMap[t.color]||'var(--bg2)'};border-color:${borderMap[t.color]||'var(--border2)'}">
-        <span style="width:6px;height:6px;border-radius:50%;background:${colorMap[t.color]||'var(--muted2)'};flex-shrink:0;display:inline-block"></span>
-        ${escHtml(t.label)} <span style="opacity:0.6;font-size:10px">${escHtml(t.strength)}</span>
-      </span>`).join('');
-    document.getElementById('tone-summary').textContent = data.summary;
-  } catch(e) { /* silent fail */ }
+    const tones = (Array.isArray(data.tones) ? data.tones : []).filter(t => t && t.label).slice(0, 4);
+    if (!tones.length) throw new Error('No tone data');
+    document.getElementById('tone-pills').innerHTML = tones.map(t => {
+      const level = ['high','medium','low'].includes(t.strength) ? t.strength : '';
+      return `<span class="ds-tone-item">${escHtml(t.label)}${level ? ` <span class="ds-tone-level">${level}</span>` : ''}</span>`;
+    }).join('<span class="ds-tone-sep" aria-hidden="true"> · </span>');
+    document.getElementById('tone-summary').textContent = typeof data.summary === 'string' ? data.summary : '';
+    display.style.display = 'block';
+  } catch(e) {
+    // The read-out is optional: hide it rather than leave an empty box.
+    if (text === lastToneText && display) display.style.display = 'none';
+  }
 }
 
 // ── LIVE DEBATE (VOICE) ──────────────────────────────────────────────────────
@@ -10226,8 +10211,9 @@ async function scoreDebate(){
       question: debateTopic,
       text: debateUserArgs.join(' | '),
       analysis: {
+        // Debate scores three skills. Storytelling and conciseness are left
+        // out rather than filled with a made-up 5.
         clarity: r.clarity, confidence: r.confidence, persuasion: r.persuasion,
-        storytelling: 5, conciseness: 5,
         strengths: [r.top_strength], improvements: [r.top_improvement],
         rewrite: '', overall: r.verdict, filler_feedback: ''
       },
@@ -11399,8 +11385,9 @@ async function endColdOpen(){
       question: coState.scenario.opener,
       text: coState.history.filter(m=>m.role==='user').map(m=>m.content).join(' | '),
       analysis: {
+        // Cold Open scores naturalness, warmth and impact only; no invented
+        // storytelling/conciseness values.
         clarity: r.naturalness, confidence: r.warmth, persuasion: r.impact,
-        storytelling: 5, conciseness: 5,
         strengths: [r.best_moment], improvements: [r.missed_opportunity],
         rewrite: '', overall: r.verdict, filler_feedback: ''
       },
@@ -12307,8 +12294,7 @@ async function loadUserData() {
           scenario: s.scenario, coach: s.coach,
           question: s.question || '', text: s.response || '',
           analysis: {
-            clarity: s.clarity, confidence: s.confidence, persuasion: s.persuasion,
-            storytelling: s.storytelling, conciseness: s.conciseness,
+            ...presentSkillScores(measuredOnly(s.scenario, s)),
             strengths: s.strengths || [], improvements: s.improvements || [],
             rewrite: s.rewrite || '', overall: s.overall || '',
             filler_feedback: ''
@@ -12324,13 +12310,12 @@ async function loadUserData() {
         // with it here silently clobbered the correct count on every load.
         // Reset skills and rebuild from scratch from session history
         S.skills = {clarity:0,confidence:0,persuasion:0,storytelling:0,conciseness:0};
+        // Rebuild each meter only from sessions that actually scored that
+        // skill (no "5" stand-in for a missing score).
         sessions.slice().reverse().forEach(s => {
           const lerp=(c,n,t)=>c+(n-c)*t;
-          S.skills.clarity=lerp(S.skills.clarity,(s.clarity||5)*10,0.3);
-          S.skills.confidence=lerp(S.skills.confidence,(s.confidence||5)*10,0.3);
-          S.skills.persuasion=lerp(S.skills.persuasion,(s.persuasion||5)*10,0.3);
-          S.skills.storytelling=lerp(S.skills.storytelling,(s.storytelling||5)*10,0.3);
-          S.skills.conciseness=lerp(S.skills.conciseness,(s.conciseness||5)*10,0.3);
+          const p = presentSkillScores(measuredOnly(s.scenario, s));
+          Object.keys(p).forEach(k => { S.skills[k]=lerp(S.skills[k],p[k]*10,0.3); });
         });
       }
     }
@@ -12436,25 +12421,37 @@ async function saveUserData(allowDecrease) {
 
 async function saveSessionToCloud(session) {
   if (!authToken) return;
+  const a = session.analysis || {};
+  const row = {
+    scenario: session.scenario, coach: session.coach,
+    question: session.question || '', response: session.text,
+    // Only skills the coach actually scored. A missing skill used to be
+    // stored as 5, which then read back as a real score.
+    ...presentSkillScores(a),
+    strengths: a.strengths,
+    improvements: a.improvements,
+    rewrite: a.rewrite,
+    overall: a.overall || ''
+  };
+  const send = body => fetch('/api/user/session', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json','Authorization':'Bearer '+(authToken||'')},
+    body: JSON.stringify({ session: body })
+  });
   try {
-    await fetch('/api/user/session', {
-      method: 'POST',
-      headers: {'Content-Type':'application/json','Authorization':'Bearer '+(authToken||'')},
-      body: JSON.stringify({
-        session: {
-          scenario: session.scenario, coach: session.coach,
-          question: session.question || '', response: session.text,
-          clarity: session.analysis.clarity, confidence: session.analysis.confidence,
-          persuasion: session.analysis.persuasion,
-          storytelling: session.analysis.storytelling || 5,
-          conciseness: session.analysis.conciseness || 5,
-          strengths: session.analysis.strengths,
-          improvements: session.analysis.improvements,
-          rewrite: session.analysis.rewrite,
-          overall: session.analysis.overall || ''
-        }
-      })
-    });
+    let res = await send(row);
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      // If the sessions table still declares these columns NOT NULL, keep the
+      // session rather than lose it: store the old placeholder for the
+      // unmeasured skills (measuredOnly() drops them again on load for the
+      // modes that never measure them).
+      if (/null value|not-null/i.test(err.error || '')) {
+        console.warn('sessions table requires every skill column; storing placeholders for unmeasured skills');
+        res = await send({ storytelling: 5, conciseness: 5, ...row });
+      }
+      if (!res.ok) console.error('Save session failed:', res.status);
+    }
   } catch(e) { console.error('Save session error:', e); }
 }
 

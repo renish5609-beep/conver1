@@ -607,13 +607,13 @@
   const canvas = document.getElementById('radar-canvas');
   if (!canvas) return;
   const keys = ['clarity', 'confidence', 'persuasion', 'storytelling', 'conciseness'];
-  const labels = ['CLARITY', 'CONFIDENCE', 'PERSUASION', 'STORYTELLING', 'CONCISENESS'];
+  const labels = ['Clarity', 'Confidence', 'Persuasion', 'Storytelling', 'Conciseness'];
   const W = 420;
   const H = 360;
   const cx = W / 2;
   const cy = H / 2 + 2;
   const radius = 118;
-  const labelRadius = 158;
+  const labelRadius = 132;
 
   function point(index, distance) {
     const angle = -Math.PI / 2 + index * Math.PI * 2 / keys.length;
@@ -644,16 +644,15 @@
         if (!index) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
       });
       ctx.closePath();
-      ctx.fillStyle = ring % 2 ? 'rgba(213,224,202,.018)' : 'rgba(213,224,202,.035)';
-      ctx.fill();
-      ctx.strokeStyle = ring === 5 ? 'rgba(201,214,188,.34)' : 'rgba(201,214,188,.16)';
+      // Light theme: hairline rings in ink, no tinted fills.
+      ctx.strokeStyle = ring === 5 ? 'rgba(29,33,25,.22)' : 'rgba(29,33,25,.09)';
       ctx.lineWidth = ring === 5 ? 1.2 : 1;
       ctx.stroke();
     }
     keys.forEach((_, index) => {
       const p = point(index, radius);
       ctx.beginPath();ctx.moveTo(cx, cy);ctx.lineTo(p.x, p.y);
-      ctx.strokeStyle = 'rgba(201,214,188,.16)';ctx.lineWidth = 1;ctx.stroke();
+      ctx.strokeStyle = 'rgba(29,33,25,.09)';ctx.lineWidth = 1;ctx.stroke();
     });
 
     // Real values only—no invented baseline—drawn in the Studio copper/olive system.
@@ -663,31 +662,26 @@
       if (!index) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
     });
     ctx.closePath();
-    const fill = ctx.createLinearGradient(cx - radius, cy - radius, cx + radius, cy + radius);
-    fill.addColorStop(0, 'rgba(126,150,105,.28)');
-    fill.addColorStop(1, 'rgba(214,145,88,.25)');
-    ctx.fillStyle = fill;ctx.fill();
-    ctx.strokeStyle = '#d2925d';ctx.lineWidth = 2.25;ctx.stroke();
+    ctx.fillStyle = 'rgba(61,73,52,.14)';ctx.fill();
+    ctx.strokeStyle = '#3d4934';ctx.lineWidth = 2;ctx.stroke();
 
     if (values.some(Boolean)) {
       values.forEach((value, index) => {
         const p = point(index, radius * value / 100);
-        ctx.beginPath();ctx.arc(p.x, p.y, 5.5, 0, Math.PI * 2);ctx.fillStyle = '#253020';ctx.fill();
-        ctx.beginPath();ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);ctx.fillStyle = '#e0a36b';ctx.fill();
+        ctx.beginPath();ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);ctx.fillStyle = '#3d4934';ctx.fill();
       });
     } else {
-      ctx.beginPath();ctx.arc(cx, cy, 12, 0, Math.PI * 2);ctx.strokeStyle = 'rgba(224,163,107,.38)';ctx.lineWidth = 1;ctx.stroke();
-      ctx.beginPath();ctx.arc(cx, cy, 4.5, 0, Math.PI * 2);ctx.fillStyle = '#e0a36b';ctx.fill();
+      ctx.beginPath();ctx.arc(cx, cy, 3.5, 0, Math.PI * 2);ctx.fillStyle = 'rgba(29,33,25,.35)';ctx.fill();
     }
 
     labels.forEach((label, index) => {
       const p = point(index, labelRadius);
       const cosine = Math.cos(p.angle);
       const sine = Math.sin(p.angle);
-      ctx.textAlign = cosine > .25 ? 'right' : cosine < -.25 ? 'left' : 'center';
+      ctx.textAlign = cosine > .25 ? 'left' : cosine < -.25 ? 'right' : 'center';
       ctx.textBaseline = sine > .55 ? 'top' : sine < -.55 ? 'bottom' : 'middle';
-      ctx.font = '700 10px Manrope, sans-serif';
-      ctx.fillStyle = '#edf1e6';
+      ctx.font = '500 13px Geist, system-ui, sans-serif';
+      ctx.fillStyle = '#565c50';
       ctx.fillText(label, p.x, p.y);
     });
   }
