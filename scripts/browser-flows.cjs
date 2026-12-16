@@ -227,6 +227,26 @@ const ANSWER = 'I led the migration of our billing platform to a new provider, w
       await context.close();
     });
 
+    await check('scoring: string scores are capped like numbers; a missing skill is never filled in', async () => {
+      const { page, context } = await newPage(browser);
+      await enterAsGuest(page);
+      const r = await page.evaluate(() => {
+        const capped = capMinExchanges(normalizeScores({ clarity: '9', persuasion: '8', confidence: 'n/a' }, ['clarity','persuasion','confidence']), 1, ['clarity','persuasion','confidence']);
+        let threw = false; try { normalizeScores({ clarity: 'x' }, ['clarity']); } catch { threw = true; }
+        const a = normalizeAnalysis({ clarity: '7', confidence: 6, persuasion: 8, strengths: [], improvements: [] });
+        const before = S.skills.storytelling;
+        recordSkillScores(a);
+        return { capped, threw, a: [a.storytelling, a.conciseness, a.clarity, a.composite], storyUnchanged: S.skills.storytelling === before };
+      });
+      assert.deepEqual(r.capped.clarity, 4, 'a "9" string is capped to 4 on a first exchange');
+      assert.equal('confidence' in r.capped, false, 'an unreadable score is dropped, not guessed');
+      assert.equal(r.threw, true, 'no readable scores is an error, not a default');
+      assert.deepEqual(r.a.slice(0, 3), [undefined, undefined, 7]);
+      assert.equal(r.a[3], 7.1, 'composite re-weighted over the three scored skills');
+      assert.equal(r.storyUnchanged, true, 'unscored skill meters do not move');
+      await context.close();
+    });
+
     await check('layout: no horizontal overflow on key pages from 320 to 1920px', async () => {
       for (const [w, h] of [[320, 640], [390, 844], [768, 1024], [1024, 768], [1920, 1080]]) {
         const { page, context } = await newPage(browser, { width: w, height: h, mobile: w < 768 });

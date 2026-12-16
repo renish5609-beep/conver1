@@ -6,7 +6,12 @@
 //   @supabase/supabase-js  -> createClient() returning a recorder. Tokens
 //                             "token-a" / "token-b" resolve to users A / B.
 //   node-fetch             -> api.anthropic.com answers a fixed body and
-//                             records the request; every other host fails.
+//                             records the request; ElevenLabs text-to-speech
+//                             is recorded and answered with stub bytes; every
+//                             other host fails. Nothing leaves the process.
+//
+//   @elevenlabs/elevenlabs-js -> inert client; global fetch refuses any
+//                             non-local host.
 //
 // Every recorded call is appended as one JSON line to process.env.STUB_LOG.
 const Module = require('node:module');
@@ -54,13 +59,43 @@ async function fetchStub(url, init = {}) {
     const body = { content: [{ type: 'text', text: 'stubbed reply' }] };
     return { ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) };
   }
+  if (/^https:\/\/api\.elevenlabs\.io\/v1\/text-to-speech\//.test(String(url))) {
+    // Recorded, never sent: the TTS request body is checked, the audio is a stub.
+    log({ fetch: String(url), body: JSON.parse(init.body) });
+    const { Readable } = require('node:stream');
+    return { ok: true, status: 200, body: Readable.from([Buffer.from('stub-audio')]), text: async () => '' };
+  }
   log({ fetch: String(url), refused: true });
   throw new Error('network disabled in tests');
 }
 
+// The ElevenLabs SDK talks to the network through global fetch at boot
+// (Speech Engine provisioning). Replace the SDK with an inert client and
+// refuse every non-local request made through global fetch, so a test run
+// can never reach a third-party service, whatever keys are set.
+const elevenLabsStub = {
+  ElevenLabsClient: class {
+    constructor() {
+      this.speechEngine = {
+        list: async () => { log({ elevenlabsSdk: 'list' }); return { speechEngines: [], hasMore: false }; },
+        create: async () => { log({ elevenlabsSdk: 'create' }); throw new Error('Speech Engine disabled in tests'); },
+        get: async () => { throw new Error('Speech Engine disabled in tests'); },
+      };
+    }
+  },
+};
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (input, init) => {
+  const url = new URL(typeof input === 'string' ? input : input.url);
+  if (url.hostname === '127.0.0.1' || url.hostname === 'localhost') return realFetch(input, init);
+  log({ globalFetch: url.origin, refused: true });
+  throw new Error('network disabled in tests');
+};
+
 const load = Module._load;
 Module._load = function (request, parent, isMain) {
   if (request === '@supabase/supabase-js') return supabaseStub;
+  if (request === '@elevenlabs/elevenlabs-js') return elevenLabsStub;
   if (request === 'node-fetch') return fetchStub;
   return load.apply(this, arguments);
 };

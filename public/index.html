@@ -6673,14 +6673,14 @@ Return ONLY JSON: {"clarity":,"confidence":,"persuasion":,"storytelling":,"conci
 CRITICAL: Never use asterisks for actions or stage directions.`
       );
       const m = raw.replace(/```json|```/g,'').match(/\{[\s\S]*\}/);
-      if (m) verbalScores = JSON.parse(m[0]);
-    } catch(e) { /* non-fatal */ }
+      if (m) verbalScores = normalizeScores(JSON.parse(m[0]), ['clarity','confidence','persuasion','storytelling','conciseness'], ['clarity','confidence','persuasion']);
+    } catch(e) { verbalScores = null; /* non-fatal: scored as nonverbal-only */ }
   }
 
   // Combined score. No responses / no real substance = floor score, not a
   // sympathetic "5" default — silence shouldn't land in the "average" band.
   const verbalComposite = verbalScores
-    ? (verbalScores.clarity*0.25 + verbalScores.confidence*0.20 + verbalScores.persuasion*0.25 + verbalScores.storytelling*0.15 + verbalScores.conciseness*0.15)
+    ? calcSessionScore(verbalScores)
     : (RealTimeAnalyzer.userResponses.length === 0 ? 1 : 2);
   const rawCombinedScore = (verbalComposite * 0.6) + (metrics.nonverbalComposite * 0.4);
 
@@ -6707,16 +6707,7 @@ CRITICAL: Never use asterisks for actions or stage directions.`
   S.sessions++;
   checkSessionMilestone();
   if (verbalScores) {
-    S.scores.clarity.push(verbalScores.clarity);
-    S.scores.confidence.push(verbalScores.confidence);
-    S.scores.persuasion.push(verbalScores.persuasion);
-    const lerp=(cur,next,t)=>cur+(next-cur)*t; const lt=0.3;
-    S.skills.clarity=lerp(S.skills.clarity,verbalScores.clarity*10,lt);
-    S.skills.confidence=lerp(S.skills.confidence,verbalScores.confidence*10,lt);
-    S.skills.persuasion=lerp(S.skills.persuasion,verbalScores.persuasion*10,lt);
-    { const p = presentSkillScores(verbalScores);
-      if (p.storytelling !== undefined) S.skills.storytelling=lerp(S.skills.storytelling,p.storytelling*10,lt);
-      if (p.conciseness !== undefined) S.skills.conciseness=lerp(S.skills.conciseness,p.conciseness*10,lt); }
+    recordSkillScores(verbalScores);
   }
   updateStreak();
 
@@ -6776,7 +6767,7 @@ CRITICAL: Never use asterisks for actions or stage directions.`
         ${verbalScores ? [
           ['Clarity', verbalScores.clarity], ['Confidence', verbalScores.confidence], ['Persuasion', verbalScores.persuasion],
           ['Storytelling', verbalScores.storytelling], ['Conciseness', verbalScores.conciseness]
-        ].map(([l,v]) => `
+        ].filter(([,v]) => typeof v === 'number').map(([l,v]) => `
         <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:5px">
           <span style="color:var(--muted2)">${l}</span>
           <span style="font-family:'DM Mono',monospace;color:${v>=8?'var(--green)':v>=6?'var(--text)':'var(--red)'};font-weight:600">${v}/10</span>
@@ -7903,6 +7894,14 @@ function sessionDisplayScore(analysis) {
   if (analysis && analysis.composite !== undefined && analysis.composite !== null && analysis.composite !== '' && Number.isFinite(c)) return c;
   return Object.keys(presentSkillScores(analysis)).length ? calcSessionScore(analysis) : null;
 }
+// Adds one session's scores to the running averages (clarity, confidence,
+// persuasion) and moves each skill meter toward the new score — only for
+// skills that were actually scored.
+function recordSkillScores(scores) {
+  const p = presentSkillScores(scores);
+  ['clarity','confidence','persuasion'].forEach(k => { if (p[k] !== undefined) S.scores[k].push(p[k]); });
+  Object.keys(p).forEach(k => { S.skills[k] = S.skills[k] + (p[k] * 10 - S.skills[k]) * 0.3; });
+}
 function calcSessionScore(analysis) {
   if (!analysis) return 0;
   const present = presentSkillScores(analysis);
@@ -8197,13 +8196,24 @@ function asList(v) {
   if (typeof v === 'string' && v.trim()) return [v.trim()];
   return [];
 }
+// Scores from the model arrive as numbers, numeric strings, or not at all.
+// Keep each one that is a real number (clamped to 0–10) and drop the rest:
+// a skill the coach did not score is left out, never filled with a guess.
+// The minimum/long-conversation caps only act on numbers, so this must run
+// before them.
+function normalizeScores(r, keys, required) {
+  if (!r || typeof r !== 'object') throw new Error('Unexpected analysis format');
+  keys.forEach(k => {
+    const v = (r[k] === '' || r[k] === null || r[k] === undefined) ? undefined : clampScore(r[k], undefined);
+    if (v === undefined) delete r[k]; else r[k] = v;
+  });
+  if (!(required || keys).some(k => r[k] !== undefined)) throw new Error('Analysis had no scores');
+  return r;
+}
 function normalizeAnalysis(a) {
   if (!a || typeof a !== 'object') throw new Error('Unexpected analysis format');
-  const out = Object.assign({}, a);
-  ['clarity','confidence','persuasion','storytelling','conciseness'].forEach(k => { out[k] = clampScore(a[k], 5); });
-  if (!['clarity','confidence','persuasion'].some(k => Number.isFinite(Number(a[k])))) throw new Error('Analysis had no scores');
-  const weighted = out.clarity*0.25 + out.confidence*0.20 + out.persuasion*0.25 + out.storytelling*0.15 + out.conciseness*0.15;
-  out.composite = clampScore(a.composite, Math.round(weighted * 10) / 10);
+  const out = normalizeScores(Object.assign({}, a), ['clarity','confidence','persuasion','storytelling','conciseness'], ['clarity','confidence','persuasion']);
+  out.composite = clampScore(a.composite, Math.round(calcSessionScore(out) * 10) / 10);
   out.scoring_confidence = a.scoring_confidence == null ? null : clampScore(a.scoring_confidence, null);
   out.strengths = asList(a.strengths);
   out.improvements = asList(a.improvements);
@@ -8302,14 +8312,7 @@ CRITICAL: Never use asterisks for actions or stage directions. Never write thing
     capMinExchanges(a, Math.max(practiceSessionCount, (S.sessions||0) + 1), ['clarity','confidence','persuasion','storytelling','conciseness','composite'], 'overall');
     S.sessions++;
     checkSessionMilestone();
-    S.scores.clarity.push(a.clarity);S.scores.confidence.push(a.confidence);S.scores.persuasion.push(a.persuasion);
-    // Update rolling skills
-    const lerp=(cur,next,t)=>cur+(next-cur)*t;const t=0.3;
-    S.skills.clarity=lerp(S.skills.clarity,a.clarity*10,t);
-    S.skills.confidence=lerp(S.skills.confidence,a.confidence*10,t);
-    S.skills.persuasion=lerp(S.skills.persuasion,a.persuasion*10,t);
-    S.skills.storytelling=lerp(S.skills.storytelling,a.storytelling*10,t);
-    S.skills.conciseness=lerp(S.skills.conciseness,a.conciseness*10,t);
+    recordSkillScores(a);
     updateStreak();
 
     // Calculate and award XP — the same number is shown in the results.
@@ -8373,7 +8376,7 @@ function renderResults(a, text, xpEarned) {
     {label:'Persuasion', score:a.persuasion, weight:25},
     {label:'Storytelling', score:a.storytelling, weight:15},
     {label:'Conciseness', score:a.conciseness, weight:15},
-  ];
+  ].filter(s => typeof s.score === 'number');
   const lowest = skills.slice().sort((x, y) => x.score - y.score)[0];
   const verdict = a.composite >= 8 ? 'Strong' : a.composite >= 6 ? 'Solid' : a.composite >= 4 ? 'Developing' : 'Needs work';
   const list = (items, cls) => items.length ? `<ul class="ds-feedback-list ${cls}">${items.map(x => `<li>${escHtml(x)}</li>`).join('')}</ul>` : '';
@@ -8987,7 +8990,7 @@ async function scoreVoiceSession() {
     }
     raw = raw.replace(/\`\`\`json|\`\`\`/g, '').trim();
     const m = raw.match(/\{[\s\S]*\}/); if (!m) throw new Error('No JSON');
-    const r = JSON.parse(m[0]);
+    const r = normalizeScores(JSON.parse(m[0]), ['clarity','confidence','persuasion','storytelling','conciseness'], ['clarity','confidence','persuasion']);
     capLongConversation(r, userTurns.length, ['clarity','confidence','persuasion','storytelling','conciseness']);
     capMinExchanges(r, userTurns.length, ['clarity','confidence','persuasion','storytelling','conciseness']);
 
@@ -9021,16 +9024,7 @@ async function scoreVoiceSession() {
     // Wire into Conver Score / Insights / History, same as every other mode
     S.sessions++;
     checkSessionMilestone();
-    S.scores.clarity.push(r.clarity);
-    S.scores.confidence.push(r.confidence);
-    S.scores.persuasion.push(r.persuasion);
-    const lerp=(c,n,t)=>c+(n-c)*t; const lt=0.3;
-    S.skills.clarity=lerp(S.skills.clarity,r.clarity*10,lt);
-    S.skills.confidence=lerp(S.skills.confidence,r.confidence*10,lt);
-    S.skills.persuasion=lerp(S.skills.persuasion,r.persuasion*10,lt);
-    { const p = presentSkillScores(r);
-      if (p.storytelling !== undefined) S.skills.storytelling=lerp(S.skills.storytelling,p.storytelling*10,lt);
-      if (p.conciseness !== undefined) S.skills.conciseness=lerp(S.skills.conciseness,p.conciseness*10,lt); }
+    recordSkillScores(r);
     updateStreak();
 
     const newSession = {
@@ -10159,7 +10153,7 @@ async function scoreDebate(){
       let raw=await callAI([{role:'user',content:prompt}]);
       raw=raw.replace(/\`\`\`json|\`\`\`/g,'').trim();
       const m=raw.match(/\{[\s\S]*\}/);if(!m)throw new Error('No JSON');
-      r=JSON.parse(m[0]);
+      r=normalizeScores(JSON.parse(m[0]), ['clarity','persuasion','confidence']);
       capLongConversation(r, debateUserArgs.length, ['clarity','persuasion','confidence']);
       capMinExchanges(r, debateUserArgs.length, ['clarity','persuasion','confidence']);
     }
@@ -10193,13 +10187,7 @@ async function scoreDebate(){
     // Wire into Conver Score
     S.sessions++;
     checkSessionMilestone();
-    S.scores.clarity.push(r.clarity);
-    S.scores.confidence.push(r.confidence);
-    S.scores.persuasion.push(r.persuasion);
-    const lerp=(c,n,t)=>c+(n-c)*t;const lt=0.3;
-    S.skills.clarity=lerp(S.skills.clarity,r.clarity*10,lt);
-    S.skills.confidence=lerp(S.skills.confidence,r.confidence*10,lt);
-    S.skills.persuasion=lerp(S.skills.persuasion,r.persuasion*10,lt);
+    recordSkillScores(r);
     updateStreak();
     // Save to history so Insights + History tabs update
     const debSession = {
@@ -11337,7 +11325,7 @@ async function endColdOpen(){
     }
     raw=raw.replace(/\`\`\`json|\`\`\`/g,'').trim();
     const m=raw.match(/\{[\s\S]*\}/);if(!m)throw new Error('No JSON');
-    const r=JSON.parse(m[0]);
+    const r=normalizeScores(JSON.parse(m[0]), ['naturalness','warmth','impact']);
     capLongConversation(r, coState.turns, ['naturalness','warmth','impact']);
     capMinExchanges(r, coState.turns, ['naturalness','warmth','impact']);
     document.getElementById('co-scores').innerHTML=`
@@ -11369,11 +11357,9 @@ async function endColdOpen(){
     animateScoreReveal(document.getElementById('co-scores'));
     S.sessions++;
     checkSessionMilestone();
-    S.scores.clarity.push(r.naturalness);S.scores.confidence.push(r.warmth);S.scores.persuasion.push(r.impact);
-    const lerp=(c,n,t)=>c+(n-c)*t;
-    S.skills.clarity=lerp(S.skills.clarity,r.naturalness*10,0.3);
-    S.skills.confidence=lerp(S.skills.confidence,r.warmth*10,0.3);
-    S.skills.persuasion=lerp(S.skills.persuasion,r.impact*10,0.3);
+    // Cold Open's naturalness / warmth / impact feed the clarity /
+    // confidence / persuasion meters, as before.
+    recordSkillScores({ clarity: r.naturalness, confidence: r.warmth, persuasion: r.impact });
     updateStreak();
     // Save to history so Insights + History tabs update
     const coSession = {
@@ -11716,7 +11702,11 @@ CRITICAL: Never use asterisks for actions or stage directions. Never write thing
     raw = raw.replace(/\`\`\`json|\`\`\`/g,'').trim();
     const m = raw.match(/\{[\s\S]*\}/); if(!m) throw new Error('No JSON');
     const r = JSON.parse(m[0]);
-    warmupSessionCount++;
+    // The cap is about how much practice someone has done, so the count is
+    // kept per user across reloads (it used to reset on every page load and
+    // re-cap returning users at 40).
+    warmupSessionCount = Math.max(warmupSessionCount, parseInt(localStorage.getItem(userStorageKey('conver_warmups_graded')) || '0', 10) || 0) + 1;
+    try { localStorage.setItem(userStorageKey('conver_warmups_graded'), String(warmupSessionCount)); } catch (e) {}
     // Warmup grades on a 0-100 scale rather than the 1-10 scale capMinExchanges
     // assumes elsewhere — 40/100 is the equivalent cap (same position as 4/10).
     const rawScore = Number(r.score);

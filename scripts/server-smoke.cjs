@@ -190,6 +190,26 @@ async function check(name, fn) {
     });
   } finally { g.stop(); }
 
+  const v = await boot({ ELEVENLABS_API_KEY: 'fixture' });
+  try {
+    await check('boot with a voice key uses the inert SDK and sends nothing out', async () => {
+      const calls = v.calls();
+      assert.ok(calls.some(c => c.elevenlabsSdk === 'list'), 'Speech Engine provisioning ran against the stub');
+      assert.equal(calls.filter(c => c.globalFetch || c.refused).length, 0, JSON.stringify(calls.filter(c => c.globalFetch || c.refused)));
+    });
+    await check('speak honours the voice speed setting and rejects unsafe voice ids', async () => {
+      for (const [speed, expected] of [['slow', 0.85], ['normal', 1], ['fast', 1.15], [undefined, 1], ['warp', 1]]) {
+        v.clear();
+        const r = await v.req('POST', '/api/speak', { body: { text: 'Hello there.', coach: 'Sage', speed } });
+        assert.equal(r.status, 200, String(speed));
+        const sent = v.calls().find(c => c.fetch && c.fetch.includes('text-to-speech'));
+        assert.equal(sent.body.voice_settings.speed, expected, String(speed));
+      }
+      assert.equal((await v.req('POST', '/api/speak', { body: { text: 'Hi', voiceId: '../v1/user' } })).status, 400);
+      assert.equal((await v.req('POST', '/api/speak', { body: { text: 'x'.repeat(2501) } })).status, 413);
+    });
+  } finally { v.stop(); }
+
   const t = await boot({ SUPABASE_URL: 'https://fixture.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'fixture', ANTHROPIC_API_KEY: 'fixture', RATE_LIMIT_TRUSTED_HOPS: '1' });
   try {
     await check('with RATE_LIMIT_TRUSTED_HOPS=1, a spoofed leftmost X-Forwarded-For cannot reset the budget', async () => {

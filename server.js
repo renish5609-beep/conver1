@@ -601,6 +601,7 @@ const MAX_CHAT_MESSAGES = 60;
 const MAX_CHAT_CHARS = 60_000;
 const MAX_SPEAK_CHARS = 2_500;
 const VOICE_ID_RE = /^[A-Za-z0-9]{8,40}$/;
+const SPEAK_SPEEDS = { slow: 0.85, normal: 1, fast: 1.15 };
 
 // ── Claude chat ───────────────────────────────────────────────────────────────
 app.post('/api/chat', chatLimiter, async (req, res) => {
@@ -637,7 +638,7 @@ app.post('/api/chat', chatLimiter, async (req, res) => {
 
 // ── ElevenLabs TTS ────────────────────────────────────────────────────────────
 app.post('/api/speak', speakLimiter, async (req, res) => {
-  const { text, coach, voiceId: overrideVoiceId } = req.body;
+  const { text, coach, voiceId: overrideVoiceId, speed } = req.body;
   if (!process.env.ELEVENLABS_API_KEY) return res.status(500).json({ error: 'No ElevenLabs key' });
   if (typeof text !== 'string' || !text.trim()) return res.status(400).json({ error: 'No text' });
   if (text.length > MAX_SPEAK_CHARS) return res.status(413).json({ error: 'Text too long to speak' });
@@ -670,7 +671,10 @@ app.post('/api/speak', speakLimiter, async (req, res) => {
           stability: 0.5,
           similarity_boost: 0.8,
           style: 0.0,
-          use_speaker_boost: false
+          use_speaker_boost: false,
+          // Settings → Voice speed. The client always sent it; it was ignored.
+          // ElevenLabs accepts 0.7–1.2.
+          speed: SPEAK_SPEEDS[speed] || 1
         },
         optimize_streaming_latency: 4
       }),
