@@ -113,12 +113,37 @@ function makeElevenLabsStub(parent) {
     constructor(opts) {
       super(opts);
       const se = this.speechEngine;
+      // STUB_SPEECH_ENGINES_FILE makes the account stateful for the
+      // provisioning script tests: list reads it, create appends to it.
+      // STUB_APPEARS_AFTER_FIRST_LIST=<key> simulates another run creating
+      // that engine between the first listing and the create.
+      const file = process.env.STUB_SPEECH_ENGINES_FILE;
+      let lists = 0;
+      const current = () => file ? JSON.parse(fs.readFileSync(file, 'utf8')) : JSON.parse(process.env.STUB_SPEECH_ENGINES || '[]');
       se.list = async () => {
+        lists++;
         log({ elevenlabsSdk: 'list' });
         if (process.env.STUB_SPEECH_ENGINES === 'fail') throw Object.assign(new Error('stub list failure'), { statusCode: 503 });
-        return { speechEngines: JSON.parse(process.env.STUB_SPEECH_ENGINES || '[]'), hasMore: false };
+        const all = current();
+        const late = process.env.STUB_APPEARS_AFTER_FIRST_LIST;
+        if (late && lists > 1) all.push({ speechEngineId: `seng_${late}_other_run`, name: `Conver Speech Engine — ${late}`, createdAtUnixSecs: 1_900_000_000, tags: [] });
+        return { speechEngines: all, hasMore: false };
       };
-      for (const m of ['create', 'update', 'delete', 'get']) se[m] = async () => { log({ elevenlabsSdk: m }); throw new Error(`speechEngine.${m} is disabled in tests`); };
+      se.create = async req => {
+        log({ elevenlabsSdk: 'create', req });
+        if (!file || process.env.STUB_CREATE_FAIL === req.name) throw new Error('speechEngine.create is disabled in tests');
+        const all = current();
+        const id = `seng_new_${all.length}`;
+        all.push({ speechEngineId: id, name: req.name, createdAtUnixSecs: Math.floor(Date.now() / 1000), tags: req.tags || [] });
+        fs.writeFileSync(file, JSON.stringify(all));
+        return { speechEngineId: id };
+      };
+      se.get = async id => {
+        log({ elevenlabsSdk: 'get', id });
+        if (!process.env.STUB_SPEECH_ENGINE_WSURL) throw new Error('speechEngine.get is disabled in tests');
+        return { config: { speechEngine: { wsUrl: process.env.STUB_SPEECH_ENGINE_WSURL + String(id).replace(/^seng_/, '').toLowerCase() } } };
+      };
+      for (const m of ['update', 'delete']) se[m] = async () => { log({ elevenlabsSdk: m }); throw new Error(`speechEngine.${m} is disabled in tests`); };
       const conv = this.conversationalAi.conversations;
       let n = 0;
       conv.getWebrtcToken = async req => { n++; log({ elevenlabsSdk: 'getWebrtcToken', req }); return { token: 'stub-webrtc-token', conversationId: `conv_stub_${n}` }; };

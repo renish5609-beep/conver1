@@ -4798,6 +4798,13 @@ console.log('[Conver] index.html build:', CLIENT_BUILD);
 const ScribeSTT = {
   connection: null,
   isListening: false,
+  // Lifecycle: 'idle' -> 'starting' -> 'listening' -> 'idle'. Every start()
+  // takes a new generation number; stop() bumps it. Anything an older
+  // generation finishes acquiring after that (a socket, a mic stream, a
+  // Scribe connection) is released immediately, and its callbacks are
+  // ignored, so a stop() during a slow start can never leave the mic on.
+  state: 'idle',
+  _gen: 0,
   onTranscript: null,  // callback(text, isFinal)
   onError: null,       // callback(error)
   onStart: null,       // callback()
@@ -4828,7 +4835,7 @@ const ScribeSTT = {
   // a long response with a slow-to-finalize chunk in the middle looks like silence
   // to the timer even while the user is still actively talking, and gets cut off.
   handleTranscript(text, isFinal) {
-    if (!text || !text.trim()) return;
+    if (!text || !text.trim() || this.state === 'idle') return;
     if (isFinal) {
       // Append to accumulated response
       this.accumulatedText = (this.accumulatedText + ' ' + text).trim();
@@ -4872,7 +4879,10 @@ const ScribeSTT = {
 
   // Start listening
   async start(callbacks = {}) {
-    if (this.isListening) return;
+    if (this.state !== 'idle') return; // already starting or listening
+    const gen = ++this._gen;
+    this.state = 'starting';
+    const stale = () => gen !== this._gen;
     this.resetAccumulator(); // start every session with a clean slate — no leftover text from a prior cancelled session
     if (callbacks.onTranscript) this.onTranscript = callbacks.onTranscript;
     if (callbacks.onError) this.onError = callbacks.onError;
@@ -4885,16 +4895,18 @@ const ScribeSTT = {
     // cuts out constantly). Feeds the same handleTranscript()/silence-timer/
     // auto-submit pipeline as every other engine here, so callers never see
     // the difference. Falls through to the chain below on any failure.
-    if (await this._startDeepgram()) return;
+    if (await this._startDeepgram(gen)) return;
+    if (stale()) return;
 
     try {
       const token = await this.getToken();
+      if (stale()) return;
 
       // Use ElevenLabs JS SDK Scribe client
       const { Scribe } = window.ElevenLabsClient || {};
       if (!Scribe) {
         // Fallback: manual WebSocket if SDK not loaded
-        return this._startWebSocket(token);
+        return this._startWebSocket(token, gen);
       }
 
       // Same class of hang as _startDeepgram's getUserMedia() call — the SDK
@@ -4902,7 +4914,7 @@ const ScribeSTT = {
       // a repeat request right after a prior stream was torn down can just
       // never resolve. Race it against a hard cap so a stuck connect() falls
       // through to Web Speech instead of leaving the mic dead forever.
-      this.connection = await Promise.race([
+      const connection = await Promise.race([
         Scribe.connect({
         token,
         microphone: {
@@ -4931,8 +4943,11 @@ const ScribeSTT = {
         }),
         new Promise((_, reject) => setTimeout(() => reject(new Error('Scribe connect timeout')), 8000))
       ]);
+      if (stale()) { try { await connection.close(); } catch (e) { /* already closed */ } return; }
+      this.connection = connection;
 
-      this.connection.on('transcript', (event) => {
+      connection.on('transcript', (event) => {
+        if (stale()) return;
         if (event.type === 'partial_transcript') {
           this.handleTranscript(event.text, false);
         } else if (event.type === 'final_transcript' || event.type === 'committed_transcript') {
@@ -4940,31 +4955,47 @@ const ScribeSTT = {
         }
       });
 
-      this.connection.on('error', (err) => {
+      connection.on('error', (err) => {
+        if (stale()) return;
         console.error('Scribe STT error:', err);
         if (this.onError) this.onError(err);
       });
 
-      this.isListening = true;
-      if (this.onStart) this.onStart();
+      this._markListening(gen);
       console.log('✓ Scribe STT started');
 
     } catch (err) {
+      if (stale()) return;
       console.error('Failed to start Scribe STT:', err);
       // Graceful fallback to Web Speech API if Scribe fails
-      this._startFallback(callbacks);
+      this._startFallback(callbacks, gen);
     }
   },
 
-  // Stop listening
+  // Called by whichever engine finished starting, only for the current
+  // generation. Returns false (and the caller releases what it holds) if a
+  // stop() or a newer start() happened in the meantime.
+  _markListening(gen) {
+    if (gen !== this._gen) return false;
+    this.state = 'listening';
+    this.isListening = true;
+    if (this.onStart) this.onStart();
+    return true;
+  },
+
+  // Stop listening. Idempotent, and safe to call while start() is still in
+  // flight: bumping the generation makes that start release whatever it
+  // acquires instead of turning the mic on.
   async stop() {
     if (this.silenceTimer) { clearTimeout(this.silenceTimer); this.silenceTimer = null; }
-    if (!this.isListening) return;
+    const wasActive = this.state !== 'idle';
+    this._gen++;
+    this.state = 'idle';
+    if (!wasActive) return;
+    const connection = this.connection;
+    this.connection = null;
     try {
-      if (this.connection) {
-        await this.connection.close();
-        this.connection = null;
-      }
+      if (connection) await connection.close();
     } catch (e) { /* ignore close errors */ }
     if (this._wsRef) {
       try {
@@ -4998,7 +5029,8 @@ const ScribeSTT = {
   // Deepgram — tried first in start(). Resolves true if it took over
   // listening, false on any failure (no key/quota/network/socket), so
   // start() can fall through to the ElevenLabs chain below unchanged.
-  _startDeepgram() {
+  _startDeepgram(gen = this._gen) {
+    const stale = () => gen !== this._gen;
     return new Promise(async (resolve) => {
       let settled = false;
       const fail = () => { if (!settled) { settled = true; clearTimeout(overallTimeout); resolve(false); } };
@@ -5019,12 +5051,12 @@ const ScribeSTT = {
         if (!res.ok) return fail();
         const { key } = await res.json();
         if (!key) return fail();
-        if (settled) return; // overall timeout already fired while we were fetching
+        if (settled || stale()) return fail(); // timed out or stopped while fetching
 
         const stream = await navigator.mediaDevices.getUserMedia({
           audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
         });
-        if (settled) { stream.getTracks().forEach(t => t.stop()); return; }
+        if (settled || stale()) { stream.getTracks().forEach(t => t.stop()); return fail(); }
 
         const url = 'wss://api.deepgram.com/v1/listen?' + new URLSearchParams({
           // Nova-3 is meaningfully more accurate than Nova-2 in real-world/
@@ -5044,6 +5076,7 @@ const ScribeSTT = {
 
         socket.onopen = () => {
           if (settled) return;
+          if (stale()) { try { socket.close(); } catch (e) { /* closing */ } stream.getTracks().forEach(t => t.stop()); return fail(); }
           try {
             // iOS Safari (and some Android WebViews) don't support
             // audio/webm at all — only audio/mp4 — so the old hardcoded
@@ -5060,10 +5093,9 @@ const ScribeSTT = {
             };
             mediaRecorder.start(250);
             this._dgRef = { socket, stream, mediaRecorder };
-            this.isListening = true;
             settled = true;
             clearTimeout(overallTimeout);
-            if (this.onStart) this.onStart();
+            this._markListening(gen);
             resolve(true);
           } catch (e) {
             console.warn('Deepgram MediaRecorder setup failed, falling back:', e.message);
@@ -5073,6 +5105,7 @@ const ScribeSTT = {
           }
         };
         socket.onmessage = (e) => {
+          if (stale()) return;
           try {
             const msg = JSON.parse(e.data);
             if (msg.type === 'Results') {
@@ -5082,7 +5115,7 @@ const ScribeSTT = {
           } catch(err) { /* ignore parse errors */ }
         };
         socket.onerror = (err) => {
-          if (settled) { console.error('Deepgram STT error:', err); if (this.onError) this.onError(err); }
+          if (settled) { if (!stale()) { console.error('Deepgram STT error:', err); if (this.onError) this.onError(err); } }
           else { stream.getTracks().forEach(t => t.stop()); fail(); }
         };
         socket.onclose = () => {
@@ -5100,7 +5133,8 @@ const ScribeSTT = {
   },
 
   // Manual WebSocket fallback (if SDK fails to load)
-  async _startWebSocket(token) {
+  async _startWebSocket(token, gen = this._gen) {
+    const stale = () => gen !== this._gen;
     try {
       const ws = new WebSocket(
         `wss://api.elevenlabs.io/v1/speech-to-text/stream?token=${token}&model_id=scribe_v2_realtime&language_code=en&no_verbatim=true&filter_background_audio=true`
@@ -5108,6 +5142,7 @@ const ScribeSTT = {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: { sampleRate: 16000, echoCancellation: true, noiseSuppression: true, autoGainControl: true }
       });
+      if (stale()) { stream.getTracks().forEach(t => t.stop()); try { ws.close(); } catch (e) { /* closing */ } return; }
       const ctx = new AudioContext({ sampleRate: 16000 });
       const source = ctx.createMediaStreamSource(stream);
       const processor = ctx.createScriptProcessor(4096, 1, 1);
@@ -5126,6 +5161,7 @@ const ScribeSTT = {
       processor.connect(ctx.destination);
 
       ws.onmessage = (event) => {
+        if (stale()) return;
         const data = JSON.parse(event.data);
         if (data.message_type === 'partial_transcript') {
           this.handleTranscript(data.text, false);
@@ -5133,22 +5169,25 @@ const ScribeSTT = {
           this.handleTranscript(data.text, true);
         }
       };
-      ws.onerror = (err) => { if (this.onError) this.onError(err); };
+      ws.onerror = (err) => { if (!stale() && this.onError) this.onError(err); };
       ws.onclose = () => { ctx.close(); stream.getTracks().forEach(t => t.stop()); };
 
       this._wsRef = { ws, ctx, stream, source, processor };
-      this.isListening = true;
-      if (this.onStart) this.onStart();
+      this._markListening(gen);
     } catch (err) {
+      if (stale()) return;
       console.error('WebSocket STT failed:', err);
-      this._startFallback({});
+      this._startFallback({}, gen);
     }
   },
 
   // Final fallback to browser Web Speech API
-  _startFallback(callbacks) {
+  _startFallback(callbacks, gen = this._gen) {
+    const stale = () => gen !== this._gen;
+    if (stale()) return;
     console.warn('Falling back to Web Speech API');
     if (!('webkitSpeechRecognition' in window)) {
+      this.state = 'idle';
       if (this.onError) this.onError(new Error('No speech recognition available'));
       return;
     }
@@ -5157,6 +5196,7 @@ const ScribeSTT = {
     recognition.interimResults = true;
     recognition.lang = 'en-US';
     recognition.onresult = (e) => {
+      if (stale()) return;
       let interim = '', final = '';
       for (let i = e.resultIndex; i < e.results.length; i++) {
         if (e.results[i].isFinal) final += e.results[i][0].transcript;
@@ -5165,12 +5205,19 @@ const ScribeSTT = {
       if (interim) this.handleTranscript(interim, false);
       if (final) this.handleTranscript(final, true);
     };
-    recognition.onerror = (e) => { if (this.onError) this.onError(e); };
-    recognition.onend = () => { if (this.onStop) this.onStop(); };
+    recognition.onerror = (e) => { if (!stale() && this.onError) this.onError(e); };
+    // Web Speech ends on its own after silence; report that only for the
+    // live session (a stopped one already reported onStop).
+    recognition.onend = () => {
+      if (stale()) return;
+      this._fallbackRecognition = null;
+      this.state = 'idle';
+      this.isListening = false;
+      if (this.onStop) this.onStop();
+    };
     recognition.start();
     this._fallbackRecognition = recognition;
-    this.isListening = true;
-    if (this.onStart) this.onStart();
+    this._markListening(gen);
   }
 };
 // End ScribeSTT manager
