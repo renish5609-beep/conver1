@@ -208,9 +208,8 @@ app.get('/readyz', async (req, res) => {
 
 // Public, non-secret client configuration. The anon key is designed to be
 // public; row-level security is what protects data.
-app.get('/api/config', (req, res) => {
-  res.setHeader('Cache-Control', 'public, max-age=300');
-  res.json({
+function publicConfig() {
+  return {
     supabaseUrl: cfg.supabase.url || null,
     supabaseAnonKey: cfg.supabase.anonKey || null,
     authRedirectUrl: cfg.supabase.authRedirectUrl,
@@ -222,7 +221,19 @@ app.get('/api/config', (req, res) => {
       deepgram: Boolean(cfg.deepgram.apiKey),
       accountDeletion: supabaseAdmin,
     },
-  });
+  };
+}
+app.get('/api/config', (req, res) => {
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  res.json(publicConfig());
+});
+// The same values as a script, loaded synchronously by /app before its own
+// code runs, so the page talks to the Supabase project this server uses.
+app.get('/api/config.js', (req, res) => {
+  res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache');
+  const json = JSON.stringify(publicConfig()).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+  res.send(`window.CONVER_CONFIG = Object.freeze(${json});\n`);
 });
 
 // Operator metrics. Answers 404 unless METRICS_TOKEN is set and presented.

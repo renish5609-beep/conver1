@@ -58,13 +58,28 @@ function query(table) {
   };
   return chain;
 }
+// Browser tests need a JWT-shaped token (supabase-js stores and sends it).
+// An unsigned test token whose payload says {"stub":true,"sub":"user-a"}
+// resolves to user A here; nothing outside this stub accepts it.
+function stubJwtUser(token) {
+  const parts = String(token || '').split('.');
+  if (parts.length !== 3) return null;
+  try {
+    const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+    if (payload.stub !== true) return null;
+    return Object.values(USERS).find(u => u.id === payload.sub) || null;
+  } catch { return null; }
+}
 const supabaseStub = {
   createClient() {
     return {
       from: query,
       rpc: async (fn, args) => { log({ rpc: fn, args }); return { error: null }; },
       auth: {
-        getUser: async token => USERS[token] ? { data: { user: USERS[token] }, error: null } : { data: { user: null }, error: { message: 'invalid token', code: 'bad_jwt' } },
+        getUser: async token => {
+          const user = USERS[token] || stubJwtUser(token);
+          return user ? { data: { user }, error: null } : { data: { user: null }, error: { message: 'invalid token', code: 'bad_jwt' } };
+        },
         signUp: async ({ email, options }) => { log({ auth: 'signUp', email, redirect: options?.emailRedirectTo }); return { data: { user: null, session: null }, error: null }; },
         signInWithPassword: async ({ email }) => { log({ auth: 'signIn', email }); return { data: null, error: { message: 'Invalid login credentials' } }; },
         resetPasswordForEmail: async (email, opts) => { log({ auth: 'resetPasswordForEmail', email, redirectTo: opts?.redirectTo }); return { error: null }; },

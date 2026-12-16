@@ -55,7 +55,10 @@ for file in ['public/index.html','public/contact.html','public/privacy.html','pu
     assert not missing,f'{file}: original functions removed: {missing}'
     extra=[s for s in b.srcs if s not in a.srcs]
     assert set(a.srcs)<=set(b.srcs),f'{file}: external scripts removed'
-    assert set(extra)<={'/studio-ui.js','/studio-header.js'},f'{file}: unexpected external scripts {extra}'
+    # Only first-party scripts may be added. /api/config.js (Phase II) is the
+    # server's public configuration (Supabase project, redirect URL), loaded
+    # before the app script so each environment uses its own project.
+    assert set(extra)<={'/studio-ui.js','/studio-header.js','/api/config.js'},f'{file}: unexpected external scripts {extra}'
     for s in set(b.srcs):assert b.srcs.count(s)==1,f'{file}: {s} loads more than once'
     count+=6
 if True:

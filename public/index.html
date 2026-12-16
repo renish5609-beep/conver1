@@ -7,6 +7,7 @@
 <title>Conver — AI Conversation Intelligence</title>
 <link rel="icon" type="image/svg+xml" href="/conver-mic.svg?v=3"/>
 <link rel="apple-touch-icon" href="/app-icon.png?v=3">
+<script src="/api/config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@11labs/client@latest/dist/index.umd.js"></script>
@@ -3272,6 +3273,20 @@ h1, h2, h3 {
 </div>
 
 <!-- REPORT MODAL -->
+<div class="modal-overlay hidden" id="delete-account-modal" role="dialog" aria-modal="true" aria-labelledby="delete-account-title" onclick="if(event.target===this)closeDeleteAccountModal()" onkeydown="if(event.key==='Escape')closeDeleteAccountModal()">
+  <div class="modal-box">
+    <h2 id="delete-account-title" style="font-size:18px;margin:0 0 10px;color:var(--red)">Delete your account?</h2>
+    <p style="font-size:13px;color:var(--muted2);line-height:1.7;margin:0 0 14px">This permanently removes your sign-in, every saved session, your scores, streak and settings. It cannot be undone. If you want a copy, use <strong>Export My Data</strong> first.</p>
+    <label class="auth-label" for="delete-account-input">Type DELETE to confirm</label>
+    <input id="delete-account-input" class="auth-input" autocomplete="off" autocapitalize="characters" spellcheck="false" oninput="onDeleteAccountInput(this)" onkeydown="if(event.key==='Enter')confirmDeleteAccount()"/>
+    <div id="delete-account-error" class="auth-error hidden" role="alert"></div>
+    <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px">
+      <button type="button" class="btn-ghost" style="width:auto;padding:8px 16px" onclick="closeDeleteAccountModal()">Cancel</button>
+      <button type="button" class="btn-ghost" id="delete-account-btn" disabled style="width:auto;padding:8px 16px;color:var(--red);border-color:rgba(248,113,113,0.4)" onclick="confirmDeleteAccount()">Delete my account</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-overlay hidden" id="report-modal">
   <div class="report-modal">
     <div class="rm-header">
@@ -3360,13 +3375,27 @@ h1, h2, h3 {
       <div id="signup-success" class="auth-success hidden"></div>
       <label class="auth-label" for="signup-email">Email</label>
       <input type="email" id="signup-email" class="auth-input" placeholder="your@email.com" onkeydown="if(event.key==='Enter')signUp()"/>
-      <label class="auth-label" for="signup-password">Password <span style="color:var(--muted);font-size:10px;font-weight:400">(min 6 characters)</span></label>
-      <input type="password" id="signup-password" class="auth-input" placeholder="Create a password" onkeydown="if(event.key==='Enter')signUp()"/>
+      <label class="auth-label" for="signup-password">Password <span style="color:var(--muted);font-size:10px;font-weight:400">(min 8 characters)</span></label>
+      <input type="password" id="signup-password" class="auth-input" autocomplete="new-password" placeholder="Create a password" onkeydown="if(event.key==='Enter')signUp()"/>
       <button class="auth-btn" id="signup-btn" onclick="signUp()">Create Account</button>
       <div class="auth-link">Already have an account? <button type="button" class="auth-link-btn" onclick="showView('signin')">Sign in</button></div>
       <div style="font-size:10.5px;color:var(--muted);text-align:center;margin-top:12px;line-height:1.6">
         By signing up you agree to our <a href="/terms.html" target="_blank" style="color:var(--accent3)">Terms</a> and <a href="/privacy.html" target="_blank" style="color:var(--accent3)">Privacy Policy</a>
       </div>
+    </div>
+
+    <!-- NEW PASSWORD VIEW (opened from a reset email) -->
+    <div id="view-reset" class="hidden">
+      <div class="auth-title">Choose a new password</div>
+      <div class="auth-sub">You opened a password reset link. Set a new password to continue.</div>
+      <div id="reset-error" class="auth-error hidden" role="alert"></div>
+      <div id="reset-success" class="auth-success hidden"></div>
+      <label class="auth-label" for="reset-password">New password <span style="color:var(--muted);font-size:10px;font-weight:400">(min 8 characters)</span></label>
+      <input type="password" id="reset-password" class="auth-input" autocomplete="new-password" placeholder="New password" onkeydown="if(event.key==='Enter')completePasswordReset()"/>
+      <label class="auth-label" for="reset-password-confirm">Confirm new password</label>
+      <input type="password" id="reset-password-confirm" class="auth-input" autocomplete="new-password" placeholder="Repeat it" onkeydown="if(event.key==='Enter')completePasswordReset()"/>
+      <button class="auth-btn" id="reset-btn" onclick="completePasswordReset()">Save new password</button>
+      <div class="auth-link"><button type="button" class="auth-link-btn auth-link-quiet" onclick="showView('signin')">Back to sign in</button></div>
     </div>
 
     <div class="auth-divider"><span>or</span></div>
@@ -10541,8 +10570,31 @@ function setAccentColor(color) {
   saveUserData(); // sync to Supabase so other devices pick it up
 }
 
-// Export user data as JSON download
-function exportUserData() {
+function downloadJson(data, name) {
+  const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+// Export user data as JSON download. Signed-in: everything the server stores
+// about the account. Guest: what is in this browser tab.
+async function exportUserData() {
+  const day = new Date().toISOString().slice(0,10);
+  if (authToken) {
+    try {
+      const res = await fetch('/api/user/export', { headers: { 'Authorization': 'Bearer ' + authToken } });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      downloadJson(await res.json(), `conver-export-${day}.json`);
+      showToast('⬇', 'Your account data was exported');
+    } catch (e) {
+      showToast('', 'Could not export your account data right now. Try again in a moment.');
+    }
+    return;
+  }
   const data = {
     exportDate: new Date().toISOString(),
     sessions: S.sessions,
@@ -10557,13 +10609,7 @@ function exportUserData() {
       scenario: S.scenario
     }
   };
-  const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `conver-data-${new Date().toISOString().slice(0,10)}.json`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  downloadJson(data, `conver-data-${day}.json`);
   showToast('⬇', 'Data exported successfully');
 }
 
@@ -10680,20 +10726,58 @@ function showContactError(msg) {
   if (el) { el.textContent = msg; el.classList.remove('hidden'); }
 }
 
-// Show delete account modal (stub — just shows confirmation)
+// Permanent account deletion: the server removes sessions, stats, profile and
+// the sign-in itself. The person types DELETE to confirm.
 function showDeleteAccountModal() {
-  if (confirm('This will permanently delete your account and all data. This cannot be undone.\n\nType your email below to confirm, or cancel.')) {
-    alert('To complete account deletion, email appconver@gmail.com with your account email. We will delete your account within 48 hours.');
+  if (!authToken) { showToast('', 'Sign in to delete your account. Guest sessions are never stored.'); return; }
+  const m = document.getElementById('delete-account-modal');
+  document.getElementById('delete-account-input').value = '';
+  document.getElementById('delete-account-error').classList.add('hidden');
+  document.getElementById('delete-account-btn').disabled = true;
+  m.classList.remove('hidden');
+  setTimeout(() => document.getElementById('delete-account-input').focus(), 50);
+}
+function closeDeleteAccountModal() {
+  document.getElementById('delete-account-modal').classList.add('hidden');
+}
+function onDeleteAccountInput(el) {
+  document.getElementById('delete-account-btn').disabled = el.value.trim() !== 'DELETE';
+}
+async function confirmDeleteAccount() {
+  const input = document.getElementById('delete-account-input').value.trim();
+  const errEl = document.getElementById('delete-account-error');
+  const btn = document.getElementById('delete-account-btn');
+  if (input !== 'DELETE' || !authToken) return;
+  btn.disabled = true; btn.textContent = 'Deleting...';
+  errEl.classList.add('hidden');
+  try {
+    const res = await fetch('/api/user/account', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + authToken },
+      body: JSON.stringify({ confirm: 'DELETE' })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'We could not delete your account. Please try again.');
+    closeDeleteAccountModal();
+    showToast('', 'Your account and data were deleted.');
+    // signOut() clears local state and reloads to the sign-in screen.
+    setTimeout(() => signOut(), 1200);
+  } catch (e) {
+    errEl.textContent = e.message;
+    errEl.classList.remove('hidden');
+    btn.disabled = false;
+  } finally {
+    btn.textContent = 'Delete my account';
   }
 }
 
 // Show change password modal (stub)
 function showChangePasswordModal() {
   const email = currentUser?.email;
-  if (!email) { showToast('', 'You must be signed in to change your password'); return; }
-  sbClient.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin + '/app' })
-    .then(() => showToast('', 'Password reset email sent to ' + email))
-    .catch(e => showToast('✕', 'Error: ' + e.message));
+  if (!email || !authToken) { showToast('', 'You must be signed in to change your password'); return; }
+  requestPasswordReset(email)
+    .then(() => showToast('', 'We sent a link to ' + email + '. Open it to choose a new password.'))
+    .catch(e => showToast('✕', e.message));
 }
 
 // Update account display in settings
@@ -11824,23 +11908,30 @@ function resetWarmup() {
 }
 
 // ── Auth ──────────────────────────────────────────────────────────────────────
-const SUPABASE_URL = 'https://cxvxiljzaldufonioiyt.supabase.co';
-const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN4dnhpbGp6YWxkdWZvbmlvaXl0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODAzNDI1NTYsImV4cCI6MjA5NTkxODU1Nn0.SZp-NtyxcOijwL2noC_VYCR-vGPVXaPoIkBDwVbmot8';
+// The server publishes its Supabase project in /api/config.js, so staging and
+// production each talk to their own project. The values below are only the
+// fallback for a page served without that script. The anon key is public by
+// design: row level security decides what it can reach.
+const CONVER_PUBLIC = window.CONVER_CONFIG || {};
+// Read before supabase-js consumes the URL fragment of an email link.
+const INITIAL_AUTH_HASH = window.location.hash || '';
+const SUPABASE_URL = CONVER_PUBLIC.supabaseUrl || 'https://cxvxiljzaldufonioiyt.supabase.co';
+const SUPABASE_ANON = CONVER_PUBLIC.supabaseAnonKey || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN4dnhpbGp6YWxkdWZvbmlvaXl0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODAzNDI1NTYsImV4cCI6MjA5NTkxODU1Nn0.SZp-NtyxcOijwL2noC_VYCR-vGPVXaPoIkBDwVbmot8';
 let sbClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
+// supabase-js keeps its session under sb-<project ref>-auth-token.
+const SUPABASE_STORAGE_KEY = (() => {
+  try { return 'sb-' + new URL(SUPABASE_URL).hostname.split('.')[0] + '-auth-token'; } catch (e) { return null; }
+})();
+const AUTH_REDIRECT_URL = CONVER_PUBLIC.authRedirectUrl || (window.location.origin + '/app');
 let currentUser = null;
 let authToken = null;
-// Every assignment to authToken goes through this so the console always
-// shows exactly which code path set it and to what (first 10 chars only) —
-// added to trace a persisting iOS "invalid JWT: token contains an invalid
-// number of segments" error even after confirming the client is running
-// fresh JS. A non-JWT value landing in authToken can only come from here,
-// so if the malformed-token error keeps happening, whichever `source` logs
-// right before it is the one assigning the bad value. Temporary — safe to
-// fold back into plain `authToken = x` once the root cause is confirmed.
+// Every assignment to authToken goes through this, so the console shows
+// which code path set it. It logs only whether the value is shaped like a
+// JWT (three segments), never any part of the token itself.
 function setAuthToken(value, source) {
   authToken = value;
-  console.log('[Conver Auth] authToken set from', source, ':',
-    value ? String(value).slice(0, 10) + '…' : '(empty/null)');
+  const shape = !value ? 'empty' : (String(value).split('.').length === 3 ? 'jwt' : 'malformed');
+  console.log('[Conver Auth] authToken set from', source, ':', shape);
 }
 // Supabase auto-refreshes the access token in the background (default
 // autoRefreshToken: true) well before its ~1hr JWT expiry — but that refresh
@@ -11858,6 +11949,9 @@ sbClient.auth.onAuthStateChange((event, session) => {
   console.log('[Conver Auth] onAuthStateChange event:', event, '| session present:', !!session);
   if (event === 'SIGNED_OUT') { setAuthToken(null, 'onAuthStateChange:' + event); return; }
   if (session) setAuthToken(session.access_token, 'onAuthStateChange:' + event);
+  // A password-reset link signs the person in with a short-lived session.
+  // Ask for the new password before letting them into the app.
+  if (event === 'PASSWORD_RECOVERY') showPasswordReset();
 });
 // Guest mode — no Supabase account, no cloud sync. authToken stays null,
 // which is exactly the flag every loadUserData()/saveUserData()/
@@ -11877,8 +11971,72 @@ let isGuestMode = false;
 // (detectSessionInUrl defaults to true), so by the time this runs the
 // session is already sitting in sbClient — this just wires it into our own
 // authToken/afterSignIn() flow, the same one every other sign-in path uses.
+function hashParams() {
+  return new URLSearchParams((INITIAL_AUTH_HASH || window.location.hash || '').replace(/^#/, ''));
+}
+
+// A reset link opens /app with #...type=recovery. Show the new-password form.
+let passwordRecoveryPending = false;
+function showPasswordReset() {
+  passwordRecoveryPending = true;
+  showAuthScreen();
+  showView('reset');
+  setAuthError('reset', '');
+  setAuthSuccess('reset', '');
+  setTimeout(() => document.getElementById('reset-password')?.focus(), 50);
+}
+
+async function completePasswordReset() {
+  const pw = document.getElementById('reset-password').value;
+  const again = document.getElementById('reset-password-confirm').value;
+  if (pw.length < 8) { setAuthError('reset', 'Use at least 8 characters.'); return; }
+  if (pw !== again) { setAuthError('reset', 'The two passwords do not match.'); return; }
+  const btn = document.getElementById('reset-btn');
+  btn.disabled = true; btn.textContent = 'Saving...';
+  setAuthError('reset', '');
+  try {
+    const { data: { session } } = await sbClient.auth.getSession();
+    if (!session) throw new Error('This reset link has expired. Request a new one from the sign-in screen.');
+    const { error } = await sbClient.auth.updateUser({ password: pw });
+    if (error) throw error;
+    passwordRecoveryPending = false;
+    document.getElementById('reset-password').value = '';
+    document.getElementById('reset-password-confirm').value = '';
+    history.replaceState(null, '', window.location.pathname);
+    setAuthToken(session.access_token, 'completePasswordReset');
+    currentUser = session.user;
+    await afterSignIn(false, 'Password updated. You are signed in.');
+  } catch (e) {
+    setAuthError('reset', e.message || 'Could not update your password. Try again.');
+  } finally {
+    btn.disabled = false; btn.textContent = 'Save new password';
+  }
+}
+
+// An expired or already-used email link comes back as #error=...
+function emailLinkError() {
+  const p = hashParams();
+  if (!p.get('error') && !p.get('error_code')) return null;
+  const code = p.get('error_code') || p.get('error');
+  return code === 'otp_expired'
+    ? 'That email link has expired or was already used. Request a new one below.'
+    : (p.get('error_description') || 'That email link could not be used.').replace(/\+/g, ' ');
+}
+
 async function checkEmailVerification() {
-  const hash = window.location.hash;
+  const linkError = emailLinkError();
+  if (linkError) {
+    history.replaceState(null, '', window.location.pathname);
+    showAuthScreen();
+    showView('signin');
+    setAuthError('signin', linkError);
+    return true;
+  }
+  if (hashParams().get('type') === 'recovery') {
+    showPasswordReset();
+    return true;
+  }
+  const hash = INITIAL_AUTH_HASH || window.location.hash;
   if (!hash || !hash.includes('access_token')) return false;
   try {
     const { data: { session } } = await sbClient.auth.getSession();
@@ -11978,7 +12136,7 @@ function continueAsGuest() {
 }
 
 function showView(v) {
-  ['signin','signup'].forEach(id => {
+  ['signin','signup','reset'].forEach(id => {
     const el = document.getElementById('view-'+id);
     if (el) el.classList.toggle('hidden', id !== v);
   });
@@ -11998,12 +12156,25 @@ function setAuthSuccess(view, msg) {
   el.classList.toggle('hidden', !msg);
 }
 
-function showForgotPassword() {
+async function requestPasswordReset(email) {
+  const res = await fetch('/api/auth/recover', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || (res.status === 429 ? 'Too many attempts. Try again later.' : 'Could not send the reset email.'));
+  return data.message || 'If that address has an account, a reset link is on its way.';
+}
+
+async function showForgotPassword() {
   const email = document.getElementById('signin-email')?.value?.trim();
+  setAuthSuccess('signin', '');
   if (!email) { setAuthError('signin','Enter your email first, then click Forgot Password'); return; }
-  sbClient.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin + '/app' })
-    .then(() => { setAuthError('signin',''); alert('Password reset email sent to ' + email); })
-    .catch(e => setAuthError('signin', e.message));
+  try {
+    const msg = await requestPasswordReset(email);
+    setAuthError('signin', '');
+    setAuthSuccess('signin', msg);
+  } catch (e) { setAuthError('signin', e.message); }
 }
 
 async function signIn() {
@@ -12068,7 +12239,7 @@ async function signUp() {
 
   setAuthError('signup', '');
   if (!email || !email.includes('@')) { setAuthError('signup', 'Enter a valid email address.'); return; }
-  if (!password || password.length < 6) { setAuthError('signup', 'Password must be at least 6 characters.'); return; }
+  if (!password || password.length < 8) { setAuthError('signup', 'Password must be at least 8 characters.'); return; }
 
   btn.disabled = true;
   btn.textContent = 'Creating account...';
@@ -12083,7 +12254,7 @@ async function signUp() {
       email,
       password,
       options: {
-        emailRedirectTo: 'https://www.conver.services/app'
+        emailRedirectTo: AUTH_REDIRECT_URL
       }
     });
 
@@ -12132,7 +12303,7 @@ async function resendVerificationEmail(email) {
     const { error } = await sbClient.auth.resend({
       type: 'signup',
       email,
-      options: { emailRedirectTo: 'https://www.conver.services/app' }
+      options: { emailRedirectTo: AUTH_REDIRECT_URL }
     });
     if (error) {
       showToast('✕', error.message);
@@ -12499,26 +12670,38 @@ async function saveSessionToCloud(session) {
     rewrite: a.rewrite,
     overall: a.overall || ''
   };
-  const send = body => fetch('/api/user/session', {
+  // One id per session, kept across retries, so a save that is repeated
+  // (network retry, double tap) is stored once.
+  if (!session.clientId) session.clientId = newClientId();
+  row.client_id = session.clientId;
+  const send = () => fetch('/api/user/session', {
     method: 'POST',
     headers: {'Content-Type':'application/json','Authorization':'Bearer '+(authToken||'')},
-    body: JSON.stringify({ session: body })
+    body: JSON.stringify({ session: row })
   });
-  try {
-    let res = await send(row);
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      // If the sessions table still declares these columns NOT NULL, keep the
-      // session rather than lose it: store the old placeholder for the
-      // unmeasured skills (measuredOnly() drops them again on load for the
-      // modes that never measure them).
-      if (/null value|not-null/i.test(err.error || '')) {
-        console.warn('sessions table requires every skill column; storing placeholders for unmeasured skills');
-        res = await send({ storytelling: 5, conciseness: 5, ...row });
+  // Unmeasured skills are sent as absent, never as a placeholder score. A
+  // database that still requires them (before migration 0003) rejects the
+  // save, and the person is told rather than given an invented score.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const res = await send();
+      if (res.ok) return true;
+      if (res.status < 500 && res.status !== 429) {
+        console.error('Save session failed:', res.status);
+        break;
       }
-      if (!res.ok) console.error('Save session failed:', res.status);
+    } catch (e) {
+      console.error('Save session error:', e);
     }
-  } catch(e) { console.error('Save session error:', e); }
+    await new Promise(r => setTimeout(r, 800 * (attempt + 1)));
+  }
+  showToast('', 'This session could not be saved to your account.');
+  return false;
+}
+
+function newClientId() {
+  try { if (crypto.randomUUID) return crypto.randomUUID(); } catch (e) {}
+  return 'c' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
 }
 
 function toggleUserMenu() {
@@ -12539,8 +12722,8 @@ async function signOut() {
     'conver_onboarded',
     'conver_last_daily',
     // Supabase stores its session under this key — must be cleared explicitly
-    'sb-cxvxiljzaldufonioiyt-auth-token',
-  ];
+    SUPABASE_STORAGE_KEY,
+  ].filter(Boolean);
   keysToClear.forEach(k => { try { localStorage.removeItem(k); } catch(e) {} });
 
   // Sign out from Supabase — onAuthStateChange's SIGNED_OUT handler already

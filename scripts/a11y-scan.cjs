@@ -37,6 +37,7 @@ const views = { home:['home'], practice:['practice','practice'], debate:['practi
       let { page, context } = await newPage(browser, { width: w, height: h, mobile: w < 768 });
       await page.goto(process.env.CONVER_URL + '/landing.html'); await page.waitForTimeout(1500); await run(page, 'landing-' + w);
       await page.goto(process.env.CONVER_URL + '/app?auth=signin'); await page.waitForTimeout(1500); await run(page, 'auth-' + w);
+      await page.evaluate(() => showView('reset')); await page.waitForTimeout(200); await run(page, 'auth-reset-' + w);
       await context.close();
       ({ page, context } = await newPage(browser, { width: w, height: h, mobile: w < 768, reducedMotion: 'reduce' }));
       await enterAsGuest(page); await page.waitForTimeout(800);
@@ -44,6 +45,9 @@ const views = { home:['home'], practice:['practice','practice'], debate:['practi
         await page.evaluate(([p, s]) => { navTo(p); if (s) switchPracticeTab(s); }, [pg, sub]);
         await page.waitForTimeout(600); await run(page, name + '-' + w);
       }
+      // The deletion dialog only opens for members; show its markup directly.
+      await page.evaluate(() => { navTo('settings'); document.getElementById('delete-account-modal').classList.remove('hidden'); });
+      await page.waitForTimeout(300); await run(page, 'delete-account-' + w);
       await context.close();
     }
   } finally { await browser.close(); server.kill(); }
