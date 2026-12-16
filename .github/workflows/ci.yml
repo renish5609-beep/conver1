@@ -1,0 +1,96 @@
+# Runs every check on pushes and pull requests. It uses no repository
+# secrets and no production credentials: providers are stubbed or faked
+# locally, and the test steps run behind a proxy address that refuses every
+# connection, so any accidental call to a real service fails the run instead
+# of reaching it.
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      # Explicitly empty: no provider is configured in CI.
+      ANTHROPIC_API_KEY: ''
+      ELEVENLABS_API_KEY: ''
+      DEEPGRAM_API_KEY: ''
+      RESEND_API_KEY: ''
+      SUPABASE_SERVICE_ROLE_KEY: ''
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # verify-ui-preservation.py compares with an earlier commit
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            tests/package-lock.json
+
+      - name: Install app dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Install test dependencies and Chromium
+        run: |
+          npm ci --prefix tests --no-audit --no-fund
+          cd tests && npx playwright install --with-deps chromium
+
+      - name: Audit runtime dependencies (high and critical)
+        run: npm audit --omit=dev --audit-level=high
+
+      # From here on, outbound network is refused (see header).
+      - name: Lint
+        run: npm run lint
+        env:
+          HTTP_PROXY: http://127.0.0.1:9
+          HTTPS_PROXY: http://127.0.0.1:9
+          NO_PROXY: localhost,127.0.0.1
+
+      - name: Unit tests
+        run: npm run test:unit
+        env:
+          HTTP_PROXY: http://127.0.0.1:9
+          HTTPS_PROXY: http://127.0.0.1:9
+          NO_PROXY: localhost,127.0.0.1
+
+      - name: Integration tests
+        run: npm run test:integration
+        env:
+          HTTP_PROXY: http://127.0.0.1:9
+          HTTPS_PROXY: http://127.0.0.1:9
+          NO_PROXY: localhost,127.0.0.1
+
+      - name: Database migrations (disposable PostgreSQL)
+        run: npm run test:db
+        env:
+          HTTP_PROXY: http://127.0.0.1:9
+          HTTPS_PROXY: http://127.0.0.1:9
+          NO_PROXY: localhost,127.0.0.1
+
+      - name: Browser tests
+        run: npm run test:e2e
+        env:
+          HTTP_PROXY: http://127.0.0.1:9
+          HTTPS_PROXY: http://127.0.0.1:9
+          NO_PROXY: localhost,127.0.0.1
+
+      - name: Accessibility
+        run: npm run test:accessibility
+        env:
+          HTTP_PROXY: http://127.0.0.1:9
+          HTTPS_PROXY: http://127.0.0.1:9
+          NO_PROXY: localhost,127.0.0.1

@@ -5,7 +5,18 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "node server.js"
+    "dev": "node server.js",
+    "test:deps": "npm ci --prefix tests --no-audit --no-fund",
+    "lint": "node scripts/run-tests.cjs lint",
+    "test": "node scripts/run-tests.cjs test",
+    "test:unit": "node scripts/run-tests.cjs unit",
+    "test:integration": "node scripts/run-tests.cjs integration",
+    "test:db": "node scripts/run-tests.cjs db",
+    "test:e2e": "node scripts/run-tests.cjs e2e",
+    "test:accessibility": "node scripts/run-tests.cjs accessibility",
+    "check": "node scripts/run-tests.cjs all",
+    "config:check": "node scripts/diagnose-config.cjs",
+    "speech-engines:plan": "node scripts/provision-speech-engines.cjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.120.0",
