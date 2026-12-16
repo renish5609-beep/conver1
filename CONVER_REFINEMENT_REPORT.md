@@ -201,7 +201,7 @@ All of these pass on the final commit:
 
 ## 9. Visual comparisons
 
-The images are in `docs/refinement/<view>-<width>.jpg`, before on the left and after on the right: landing, auth, home, practice, debate, qbank, voice, coldopen, warmup, insights, history and settings, each at 1440px and 390px. Live Cold Open, live Debate and onboarding were reviewed during the work, but there is no "before" capture to pair them with.
+The images are in `docs/refinement/<view>-<width>.jpg`, before on the left and after on the right: landing, auth, home, practice, debate, qbank, voice, coldopen, warmup, insights, history and settings, each at 1440px and 390px. The full baseline set, all 34 views captured before any change (compressed copies of the original PNGs), is in `docs/refinement/baseline/`. Live Cold Open, live Debate and onboarding were reviewed during the work, but there is no "before" capture to pair them with.
 
 ## 10. Decisions
 
