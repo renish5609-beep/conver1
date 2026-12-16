@@ -98,7 +98,7 @@ const { check, summary } = runner();
     await check('supabase/verify_schema.sql runs (read-only) on the migrated schema', async () => {
       const r = spawnSync('psql', [db, '-v', 'ON_ERROR_STOP=1', '-qtA', '-c', 'begin read only', '-f', path.join(root, 'supabase/verify_schema.sql'), '-c', 'rollback'], { encoding: 'utf8' });
       assert.equal(r.status, 0, r.stderr);
-      assert.match(r.stdout, /own_sessions|sessions\|/);
+      assert.match(r.stdout, /sessions_select_own/);
     });
 
     psql(db, `insert into public.profiles (id, email) values ('${A}', 'a@example.test'), ('${B}', 'b@example.test')`);
