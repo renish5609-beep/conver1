@@ -19,7 +19,10 @@ async function check(url, options = {}) {
     localStorage: {getItem: () => options.token || null, removeItem: () => {}},
     setAuthToken(token) { context.authToken = token; },
     sbClient: {auth: {getSession: async () => ({data: {session: options.session || null}})}},
-    fetch: async () => {calls.push(['profile']);return {ok:true};},
+    // initAuth now delegates the profile upsert to ensureProfile() (shared with
+    // afterSignIn, retried, never throws). The assertion below is unchanged:
+    // the profile step must still run before user data loads.
+    ensureProfile: async () => {calls.push(['profile']);return !!options.profileOk;},
     loadUserData: async () => calls.push(['data']),
     applyAvatarPhoto: () => calls.push(['avatar']),
     afterSignIn: async () => calls.push(['restore']),

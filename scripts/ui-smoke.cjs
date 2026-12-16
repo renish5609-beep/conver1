@@ -22,7 +22,7 @@ setTimeout(async()=>{
  check('Guest entry',()=>{d.querySelector('.auth-btn-guest').click();if(!d.querySelector('#auth-screen').classList.contains('hidden'))throw Error('Auth overlay remains')});
  await new Promise(resolve=>setTimeout(resolve,0));
  check('Conversation route transition uses clean profile silhouettes',()=>{const layer=d.querySelector('.studio-route-transition'),speakers=layer&&layer.querySelectorAll('.studio-speaker');if(!layer||!layer.querySelector('.studio-transition-word')||speakers.length!==2||!layer.querySelector('.studio-dialogue-signal'))throw Error('Conversation transition incomplete');for(const speaker of speakers){if(speaker.querySelectorAll('.studio-head-silhouette').length!==1||speaker.querySelector('.studio-speaker-frame,.studio-head-eye,.studio-head-mouth'))throw Error('Abstract face details remain');}});
- check('Precision design system covers controls, cards, settings and mobile',()=>{const css=fs.readFileSync(path.resolve(path.dirname(process.argv[2]),'studio-sharp.css'),'utf8');if(!d.querySelector('link[href="/studio-sharp.css?v=3"]'))throw Error('Precision stylesheet missing');for(const token of ['--sharp-font',`.qb-item,.scenario-character-card`,'.toggle-slider',`.studio-auth-story`,'.studio-concept .at-hero','.studio-connected [style*="border-radius"]','.studio-connected #psub-debate #debate-setup-screen','@media(max-width:760px)'])if(!css.includes(token))throw Error('Missing precision rule '+token);});
+ check('Precision design system covers controls, cards, settings and mobile',()=>{const css=fs.readFileSync(path.resolve(path.dirname(process.argv[2]),'studio-sharp.css'),'utf8');{const sheets=[...d.querySelectorAll('link[rel=stylesheet]')].map(l=>(l.getAttribute('href')||'').split('?')[0]);/* was pinned to ?v=3 after the app moved on; assert presence and that conver-ds.css (the current authoritative layer) loads after it */if(!sheets.includes('/studio-sharp.css'))throw Error('Precision stylesheet missing');if(sheets.indexOf('/conver-ds.css')<sheets.indexOf('/studio-sharp.css'))throw Error('Design system layer must load after studio-sharp.css');}for(const token of ['--sharp-font',`.qb-item,.scenario-character-card`,'.toggle-slider',`.studio-auth-story`,'.studio-concept .at-hero','.studio-connected [style*="border-radius"]','.studio-connected #psub-debate #debate-setup-screen','@media(max-width:760px)'])if(!css.includes(token))throw Error('Missing precision rule '+token);});
  check('Account entry triggers one transition',()=>{if(!d.querySelector('.studio-route-transition').classList.contains('active'))throw Error('Account boundary transition missing');});
  d.querySelector('.studio-route-transition').classList.remove('active','leaving');
  check('In-app navigation stays immediate',()=>{w.navTo('warmup');if(d.querySelector('.studio-route-transition').classList.contains('active'))throw Error('Routine navigation was blocked by transition');});
@@ -49,7 +49,7 @@ setTimeout(async()=>{
  w.navTo('coldopen');
  for(const button of d.querySelectorAll('.scenario-cat-btn')){
   button.click();await new Promise(resolve=>setTimeout(resolve,0));
-  check('Cold Open selection retains character '+button.dataset.cat,()=>{if(!d.querySelector('#coldopen-character-display #scenario-char-'+button.dataset.cat))throw Error('Character not rendered');if(button.getAttribute('aria-pressed')!=='true'||d.querySelectorAll('.scenario-cat-btn[aria-pressed=true]').length!==1)throw Error('Selection not exclusive');});
+  check('Cold Open selection retains character '+button.dataset.cat,()=>{if(!d.querySelector('#coldopen-character-display #scenario-char-'+button.dataset.cat))throw Error('Character not rendered');if(button.getAttribute('aria-checked')!=='true'||d.querySelectorAll('.scenario-cat-btn[aria-checked=true]').length!==1||d.querySelectorAll('.scenario-cat-btn.active').length!==1)throw Error('Selection not exclusive');/* radiogroup semantics replaced aria-pressed toggles */});
  }
  check('Approved overview replaces old hero',()=>{if(!d.querySelector('.studio-overview .at-liquid-ring'))throw Error('Preview ring missing');if(d.querySelector('#page-home>.home-hero'))throw Error('Old hero remains');if(d.querySelectorAll('.studio-overview .at-launch').length!==3)throw Error('Missing launch cards');});
  check('Real counters and score retained',()=>{for(const id of ['anim-sessions','anim-streak','anim-xp','anim-level','home-conver-score','score-ring'])if(d.querySelectorAll('#'+id).length!==1)throw Error('Missing or duplicate '+id);});
@@ -58,12 +58,22 @@ setTimeout(async()=>{
  check('Voice stage retains original start handler',()=>{const button=d.querySelector('.studio-voice-stage button[onclick="startVoiceSession()"]');if(!button)throw Error('Live-session button missing');const original=w.startVoiceSession;let invoked=0;try{w.startVoiceSession=()=>invoked++;button.click();if(invoked!==1)throw Error('Handler not called');}finally{w.startVoiceSession=original;}});
  for(const page of ['home','warmup','practice','voice','coldopen','insights','settings','contact'])check('Navigate '+page,()=>{w.navTo(page);if(!d.querySelector('#page-'+page).classList.contains('active'))throw Error('Page not active')});
  for(const page of ['debate','qbank','companion','realtime','coaches','practice'])check('Practice tab '+page,()=>{w.navTo('practice');w.switchPracticeTab(page);if(d.querySelector('#psub-'+page).style.display!=='block')throw Error('Tab panel hidden')});
- check('Question Bank uses aligned editorial rows',()=>{
+ check('Question Bank rows carry question, category, level and a labelled Practice action',()=>{
+  /* Replaces a snapshot of the retired pill markup (.qb-diff / .qb-meta>.tag) and
+     of studio-plasma.css, which no longer loads. Asserts the information each row
+     must still carry, that every row is real bank data, and that rows are escaped. */
   w.navTo('practice');w.switchPracticeTab('qbank');
   const rows=[...d.querySelectorAll('#qb-list .qb-item')];
-  const css=fs.readFileSync(path.resolve(path.dirname(process.argv[2]),'studio-plasma.css'),'utf8');
-  if(rows.length<3||rows.some(row=>!row.querySelector('.qb-diff')||!row.querySelector('.qb-meta>.tag')||!row.querySelector('.qb-practice-btn')))throw Error('Question metadata rail incomplete');
-  if(css.includes('#psub-qbank .qb-item:nth-child(even)')||!css.includes("content:'Level'")||!css.includes("content:'Context'"))throw Error('Old stagger or pill treatment remains');
+  if(rows.length<3)throw Error('Question rows missing');
+  const bank=w.eval('QUESTION_BANK');
+  if(rows.length!==bank.length)throw Error('Row count '+rows.length+' does not match bank '+bank.length);
+  rows.forEach((row,i)=>{
+   const q=bank[i],text=row.querySelector('.qb-question')?.textContent,meta=row.querySelector('.ds-qb-meta')?.textContent||'',btn=row.querySelector('button.ds-qb-practice');
+   if(text!==q.q)throw Error('Row '+i+' question text differs from bank');
+   if(!meta.includes(q.cat)||!/Warm-up|Standard|Tough/.test(meta))throw Error('Row '+i+' category or level missing');
+   if(!btn||btn.getAttribute('aria-label')!=='Practice: '+q.q)throw Error('Row '+i+' Practice action unlabelled');
+  });
+  if(d.querySelector('#qb-list .qb-diff,#qb-list .tag'))throw Error('Old pill treatment remains');
  });
  for(const page of ['insights','skills','history','briefing','coachnotes'])check('Insights tab '+page,()=>{
   w.navTo('insights');w.switchInsightsTab(page);

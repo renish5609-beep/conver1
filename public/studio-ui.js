@@ -269,8 +269,18 @@
   // visited last ("← Warmup" on Practice Lab). Back is reserved for pages
   // that sit outside the primary navigation (Settings, Help).
   const PRIMARY_PAGES = new Set(['home', 'practice', 'voice', 'coldopen', 'warmup', 'insights']);
+  // Practice and Insights hold nested workspaces (Debate, Question Bank,
+  // History...). Those are one level down, so Back returns to the page's own
+  // root tab rather than to whatever page was visited before.
+  function nested(current) {
+    return !!defaultSub[current.page] && !!current.sub && current.sub !== defaultSub[current.page];
+  }
   function syncBack() {
     const current = state();
+    if (nested(current)) {
+      window.showBackBtn(true, current.page === 'practice' ? 'Practice' : 'Insights');
+      return;
+    }
     const atRoot = PRIMARY_PAGES.has(current.page);
     window.showBackBtn(!atRoot, previousLabel());
   }
@@ -356,9 +366,19 @@
     // session, a running Cold Open, an open warmup question, a debate). It
     // exits that flow back to the page's own setup rather than jumping to
     // whichever page was visited before.
+    if (nested(before)) {
+      cleanup(before);
+      depth++;
+      try {
+        if (before.page === 'practice' && typeof originalPracticeTab === 'function') originalPracticeTab(defaultSub.practice);
+        if (before.page === 'insights' && typeof originalInsightsTab === 'function') { originalInsightsTab(defaultSub.insights); syncInsightsSelection(defaultSub.insights); }
+      } finally { depth--; }
+      animate(state(), true, false);
+      syncBack();
+      return;
+    }
     if (PRIMARY_PAGES.has(before.page)) {
-      if (before.page === 'practice' && before.sub === 'debate' && typeof window.resetDebate === 'function') window.resetDebate();
-      else if (typeof originalBack === 'function') originalBack();
+      if (typeof originalBack === 'function') originalBack();
       syncBack();
       return;
     }
