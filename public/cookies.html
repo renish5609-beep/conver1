@@ -38,23 +38,25 @@ a { color: #7c6fff; }
 </div>
 <div class="container">
   <h1>Cookie Policy</h1>
-  <div class="meta">Last updated: July 2026</div>
+  <div class="meta">Last updated: December 16, 2026</div>
 
   <h2>What We Use</h2>
-  <p>Conver uses browser <strong>localStorage</strong> (not traditional cookies) to store:</p>
+  <p>Conver uses browser <strong>localStorage</strong> (not traditional cookies). Everything below is needed for the app to work; none of it is used for advertising or tracking.</p>
   <ul>
-    <li><code>conver_token</code> — a short-lived authentication token used during sign-in</li>
-    <li><code>conver_settings</code> — your app preferences, accent color, and coach settings</li>
+    <li><code>sb-&lt;project&gt;-auth-token</code> — your sign-in session, kept by our account provider (Supabase) so you stay signed in</li>
+    <li><code>conver_token</code> — a short-lived token used once while signing in</li>
+    <li><code>conver_settings</code>, <code>conver_accent</code>, <code>conver_avatar</code> — your preferences, accent color and profile photo</li>
     <li><code>conver_coach_notes</code> — notes from your AI coach sessions</li>
-    <li><code>conver_last_session_date</code> and <code>conver_daily_*</code> — for streak and daily challenge tracking</li>
-    <li><code>conver_accent</code> — your chosen accent color theme</li>
+    <li><code>conver_last_session_date</code>, <code>conver_daily_*</code>, <code>conver_daily_done_*</code>, <code>conver_warmups_graded</code> — streak, daily challenge and warm-up tracking</li>
+    <li><code>conver_onboarded</code>, <code>conver_last_page</code> — whether you have seen the introduction, and the page to reopen</li>
   </ul>
+  <p>When you are signed in, most of these keys end with your account ID so that two accounts on one device stay separate.</p>
 
   <h2>No Advertising or Tracking Cookies</h2>
   <p>We do not use any third-party advertising, analytics, or tracking cookies. Your data stays with you and the services listed in our Privacy Policy.</p>
 
   <h2>How to Clear Your Data</h2>
-  <p>You can clear all locally stored Conver data at any time by going to Settings → "Clear All History" within the app, or by clearing your browser's localStorage for this site through your browser's developer tools or privacy settings.</p>
+  <p>You can clear all locally stored Conver data at any time by clearing your browser's localStorage for this site through your browser's developer tools or privacy settings.</p>
 
   <h2>Contact</h2>
   <p>Questions? Email <a href="mailto:appconver@gmail.com">appconver@gmail.com</a></p>

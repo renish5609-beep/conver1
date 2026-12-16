@@ -37,7 +37,7 @@ a { color: #7c6fff; }
 </div>
 <div class="container">
   <h1>Privacy Policy</h1>
-  <div class="meta">Last updated: July 2026 · Effective immediately</div>
+  <div class="meta">Last updated: December 16, 2026 · Effective immediately</div>
 
   <h2>1. Who We Are</h2>
   <p>Conver is an AI-powered conversation coaching application built and operated by Renish Joshi. You can contact us at appconver@gmail.com with any questions about this policy.</p>
@@ -48,16 +48,21 @@ a { color: #7c6fff; }
     <li><strong>Account information:</strong> Your email address when you register for an account.</li>
     <li><strong>Session data:</strong> Text responses you submit for analysis, AI-generated scores and feedback, scenario and coach choices.</li>
     <li><strong>Usage data:</strong> Session counts, streak data, skill scores, and practice history.</li>
-    <li><strong>Voice data:</strong> During Voice Sessions, audio is processed in real-time by your browser's speech recognition API. We do not store raw audio recordings — only the transcribed text and associated scores.</li>
+    <li><strong>Voice data:</strong> When you speak an answer, your microphone audio is streamed to a speech-to-text provider to turn it into text: Deepgram first, then ElevenLabs if Deepgram is unavailable, and as a last resort your browser's own speech recognition (in Chrome this sends audio to Google; in Safari, to Apple). During live voice conversations with a coach, your audio is streamed to ElevenLabs, which transcribes it and speaks the coach's reply. Conver's own servers never receive or store your audio — only the resulting text, which is analysed and, if you are signed in, saved with your session.</li>
     <li><strong>Camera data:</strong> During Real-Time video sessions, your camera feed is analyzed entirely inside your browser using MediaPipe Face Mesh — a computer vision model that runs locally on your device. Facial landmark data (used to compute eye contact, head stability, and expression metrics) is never sent to our servers or any third party. If you choose to download a session recording, that video file is generated and saved directly to your device by your browser — we never receive or store a copy of it.</li>
     <li><strong>Settings and preferences:</strong> Your chosen coach, scenario preferences, and app settings.</li>
+    <li><strong>Contact form:</strong> Your name, email address and message, sent to us by email.</li>
+    <li><strong>Technical data:</strong> Our servers keep short operational logs of requests (time, address path, status and duration, with a random request ID). They do not log your messages, passwords or access tokens. Your IP address is used briefly in memory to enforce usage limits and is not stored by Conver; our hosting provider may record it in its own network logs.</li>
   </ul>
+  <p><strong>Guest mode:</strong> If you continue without an account, your answers are still sent to the AI and speech providers below so you can get feedback, but nothing is saved to an account. We only count that a guest visit happened.</p>
 
   <h2>3. How We Use Your Data</h2>
   <ul>
     <li>To provide and improve the Conver coaching experience</li>
     <li>To analyze your responses using the Anthropic Claude API and generate feedback</li>
-    <li>To synthesize voice responses using the ElevenLabs API</li>
+    <li>To transcribe your spoken answers (Deepgram, ElevenLabs, or your browser's speech recognition)</li>
+    <li>To speak coach responses and run live voice conversations using ElevenLabs</li>
+    <li>To answer messages you send through the contact form</li>
     <li>To track your progress over time and surface personalized coaching</li>
     <li>To maintain your account and authenticate your sessions</li>
   </ul>
@@ -65,16 +70,28 @@ a { color: #7c6fff; }
   <h2>4. Third-Party Services</h2>
   <p>Conver uses the following third-party services that may process your data:</p>
   <ul>
-    <li><strong>Anthropic (Claude API):</strong> Your text responses are sent to Anthropic's API for AI analysis. See <a href="https://www.anthropic.com/privacy" target="_blank">Anthropic's Privacy Policy</a>.</li>
-    <li><strong>ElevenLabs:</strong> Coach responses are synthesized using ElevenLabs' text-to-speech API. See <a href="https://elevenlabs.io/privacy" target="_blank">ElevenLabs' Privacy Policy</a>.</li>
-    <li><strong>Supabase:</strong> Your account data and session history are stored in Supabase's database infrastructure. See <a href="https://supabase.com/privacy" target="_blank">Supabase's Privacy Policy</a>.</li>
+    <li><strong>Anthropic (Claude API):</strong> The text of your answers and conversations is sent to Anthropic's API to generate feedback, scores and coach replies. Anthropic states that API inputs and outputs are deleted within 30 days, except content flagged for policy violations or kept where the law requires, and that API data is not used to train its models. See <a href="https://www.anthropic.com/legal/privacy" target="_blank" rel="noopener">Anthropic's Privacy Policy</a>.</li>
+    <li><strong>Deepgram:</strong> Transcribes your spoken answers. Deepgram's documentation states that, unless a request opts out, it may retain audio and transcripts to improve its models. See <a href="https://deepgram.com/privacy" target="_blank" rel="noopener">Deepgram's Privacy Policy</a>.</li>
+    <li><strong>ElevenLabs:</strong> Transcribes speech when Deepgram is unavailable, synthesizes coach voices, and runs live voice conversations. ElevenLabs may keep conversation transcripts and audio for a period set in its account settings. See <a href="https://elevenlabs.io/privacy-policy" target="_blank" rel="noopener">ElevenLabs' Privacy Policy</a>.</li>
+    <li><strong>Your browser's speech recognition:</strong> Used only if both providers above are unavailable. Your browser's maker (for example Google or Apple) processes that audio under its own privacy policy.</li>
+    <li><strong>Supabase:</strong> Stores your account, settings and session history. See <a href="https://supabase.com/privacy" target="_blank" rel="noopener">Supabase's Privacy Policy</a>.</li>
+    <li><strong>Resend:</strong> Delivers contact-form messages and account emails. See <a href="https://resend.com/legal/privacy-policy" target="_blank" rel="noopener">Resend's Privacy Policy</a>.</li>
+    <li><strong>Render:</strong> Hosts Conver's servers. See <a href="https://render.com/privacy" target="_blank" rel="noopener">Render's Privacy Policy</a>.</li>
+    <li><strong>jsDelivr and Google Fonts:</strong> Deliver the app's code libraries and fonts. Like any website, they receive your IP address and browser details when your browser downloads these files.</li>
   </ul>
+  <p>These providers may process data in countries other than your own, including the United States.</p>
 
   <h2>5. Data Retention</h2>
-  <p>We retain your account and session data for as long as your account is active. You can delete your session history at any time using the "Clear All History" option in Settings. To request complete account deletion, email us at appconver@gmail.com.</p>
+  <p>We retain your account and session data for as long as your account is active. In Settings you can:</p>
+  <ul>
+    <li><strong>Export My Data</strong> — download everything stored in your account as a JSON file.</li>
+    <li><strong>Clear All History</strong> — delete your saved sessions.</li>
+    <li><strong>Delete Account</strong> — permanently delete your sign-in, sessions, scores and settings. This takes effect immediately and cannot be undone.</li>
+  </ul>
+  <p>Copies held by the providers above follow their own retention periods, described in section 4.</p>
 
   <h2>6. Your Rights</h2>
-  <p>You have the right to access, correct, or delete your personal data. To exercise any of these rights, contact us at appconver@gmail.com. We will respond within 30 days.</p>
+  <p>You have the right to access, correct, or delete your personal data. You can export or delete your data yourself in Settings, or contact us at appconver@gmail.com. We will respond within 30 days.</p>
 
   <h2>7. Cookies and Local Storage</h2>
   <p>Conver uses browser localStorage to store your session token, settings, and coach notes locally on your device. We do not use third-party advertising cookies. See our <a href="/cookies.html">Cookie Policy</a> for details.</p>
