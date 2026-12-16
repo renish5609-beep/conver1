@@ -17,6 +17,7 @@ const GROUPS = {
   lint: [
     ['node', ['scripts/lint.cjs']],
     ['node', ['scripts/cdn-integrity.cjs']],
+    ['node', ['scripts/check-csp-origins.cjs']],
     ['python3', ['scripts/verify-ui-preservation.py']],
   ],
   unit: [

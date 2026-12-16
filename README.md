@@ -1,123 +1,108 @@
-# Conver — AI Conversation Intelligence
+# Conver — AI public-speaking coach
 
-AI-powered platform that analyzes how you communicate. Evaluates clarity, confidence, and persuasion, then delivers actionable feedback and improved responses to help you perform better in interviews, pitches, debates, and everyday conversations.
+Conver helps people practise interviews, pitches, debates and everyday
+conversations. You answer in text or by voice, and an AI coach scores clarity,
+confidence and persuasion, explains what worked, and shows a stronger version.
+Live voice sessions let you talk with a coach, debate a motion, or practise
+opening a conversation with a stranger.
 
 ## Stack
 
-- **Backend**: Node.js + Express (API proxy — keeps your key server-side)
-- **Frontend**: Vanilla HTML/CSS/JS (no build step needed)
-- **AI**: Claude (claude-sonnet-4-20250514) via Anthropic API
+- **Server**: Node.js 22 + Express (`server.js`, `lib/`). It keeps every
+  provider key server-side.
+- **Web app**: vanilla HTML/CSS/JS in `public/`, with no build step. `/app` is
+  the app and `/` is the marketing site.
+- **iOS**: a Capacitor shell that loads `https://conver.services/app`.
+- **Providers**:
+  - Anthropic Claude: feedback and coach replies.
+  - Supabase: accounts and data.
+  - Deepgram and ElevenLabs: speech to text.
+  - ElevenLabs: coach voices and live voice sessions.
+  - Resend: contact email.
+  - Render: hosting.
 
----
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the pieces connect.
 
-## Setup
-
-### 1. Install dependencies
+## Run it locally
 
 ```bash
 npm install
 ```
 
-### 2. Add your API key
-
 ```bash
 cp .env.example .env
 ```
 
-Open `.env` and replace the placeholder with your real key:
+Fill in only what you need. Every key is optional for booting:
 
+- without Supabase, the account routes answer 503 and guest mode still works;
+- without Anthropic, the AI routes report that AI is unavailable;
+- without ElevenLabs or Deepgram, voice features are unavailable.
+
+```bash
+npm run config:check
 ```
-ANTHROPIC_API_KEY=sk-ant-your-key-here
-PORT=3000
-```
 
-Get a key at [console.anthropic.com](https://console.anthropic.com).
-
-### 3. Run it
+That prints the configuration with secrets masked, and any problems.
 
 ```bash
 npm start
 ```
 
-Open [http://localhost:3000](http://localhost:3000) in your browser.
-
----
-
-## Deploy to Railway (recommended — free tier available)
-
-1. Push this folder to a GitHub repo
-2. Go to [railway.app](https://railway.app) → New Project → Deploy from GitHub
-3. Add `ANTHROPIC_API_KEY` as an environment variable in Railway's dashboard
-4. Done — Railway auto-detects Node and runs `npm start`
-
-## Deploy to Render
-
-1. Push to GitHub
-2. New Web Service → connect repo
-3. Build Command: `npm install`
-4. Start Command: `npm start`
-5. Add `ANTHROPIC_API_KEY` environment variable
-
-## Deploy to Fly.io
-
-```bash
-fly launch
-fly secrets set ANTHROPIC_API_KEY=sk-ant-...
-fly deploy
-```
-
----
+Open http://localhost:3000/app.
 
 ## Tests
 
-All checks run locally without credentials or network access. No test talks to
-Anthropic, ElevenLabs, Supabase or Resend: the server tests replace those clients
-in-process (`scripts/fixtures/server-stubs.cjs`) and refuse every outbound request.
-
-Test-only tools are installed outside the repository, so they never become app
-dependencies:
+No test needs credentials or network access. Providers are replaced in-process
+(`scripts/fixtures/server-stubs.cjs`), Anthropic is a local fake
+(`scripts/fixtures/fake-anthropic.cjs`), and outbound requests are refused.
 
 ```bash
-npm install --prefix /tmp/conver-test-deps --no-save jsdom@30.0.1 css-tree css-mediaquery lottie-web@5.12.2 @elevenlabs/client @supabase/supabase-js@2 @mediapipe/face_mesh @mediapipe/camera_utils @mediapipe/control_utils axe-core@4 playwright
+npm run test:deps
 ```
 
 ```bash
-/tmp/conver-test-deps/node_modules/.bin/playwright install chromium
-```
-
-```bash
-export NODE_PATH=/tmp/conver-test-deps/node_modules CONVER_LIB_DIR=/tmp/conver-test-deps/node_modules
+cd tests && npx playwright install chromium
 ```
 
 | Command | What it covers |
 | --- | --- |
-| `python3 scripts/verify-ui-preservation.py` | No original element IDs, handlers, form fields, functions, routes or auth checks removed; dependencies and native config unchanged |
-| `node scripts/entry-smoke.cjs` | Sign-in entry, saved sessions, OAuth and verification callbacks, iOS shell |
-| `node scripts/server-smoke.cjs` | API auth, per-user data ownership, validation, size and rate limits, behaviour with no keys |
-| `node scripts/ui-smoke.cjs public/index.html` | Navigation, coaches, settings, renderers (jsdom) |
-| `node scripts/mobile-ui-smoke.cjs`, `node scripts/sharp-ui-smoke.cjs`, `node scripts/landing-smoke.cjs` | Mobile layout cascade, component shapes, public site |
-| `node scripts/a11y-scan.cjs` | axe-core WCAG 2.2 A/AA scan of the site, sign-in and every main page at 1440 and 390px |
-| `node scripts/browser-flows.cjs` | Guest journeys in real Chromium (Playwright): practice feedback, failures, scoring honesty, Back, onboarding, layout from 320 to 1920px |
+| `npm run lint` | Every JS file and inline script parses. No credential-shaped strings are committed. Third-party scripts are pinned. UI contracts from before the redesign are preserved. |
+| `npm run test:unit` | Speech-recognition start/stop race. Speech Engine provisioning script. |
+| `npm run test:integration` | API auth and ownership, validation, limits and quotas, client-IP handling, AI error mapping, timeouts and budget, security headers and CORS, health and readiness, export and deletion, idempotent saves, Speech Engine discovery, WebSocket auth, guest voice persona, graceful shutdown. |
+| `npm run test:db` | Applies `supabase/migrations` to a throwaway PostgreSQL and checks row level security, constraints, the atomic counter, cascade deletion and preservation of historical scores. Needs the PostgreSQL server binaries. |
+| `npm run test:e2e` | jsdom and real-Chromium journeys: navigation, guest practice, failures, sign-in entry, password reset, deletion, export, layout from 320 to 1920px. |
+| `npm run test:accessibility` | axe-core WCAG 2.2 A/AA scan of 28 views at 1440 and 390px. |
+| `npm test` | Unit plus integration. |
+| `npm run check` | Everything. |
 
-`browser-flows.cjs` boots `server.js` itself with no keys and supplies the AI's
-reply as a fixture only for the flows that need one.
+CI (`.github/workflows/ci.yml`) runs all of these on every push, with no
+secrets and with outbound traffic blocked.
 
-## Configuration
+## Documentation
 
-Besides the keys in `.env.example`, the server reads `SUPABASE_URL`,
-`SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`,
-`DEEPGRAM_API_KEY` and `RATE_LIMIT_TRUSTED_HOPS`. Every one is optional for
-booting: without Supabase, account routes answer 503; without Anthropic, the AI
-routes say so; without ElevenLabs, live voice is unavailable and the rest of the
-app works.
-
----
+| Document | Contents |
+| --- | --- |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Components, data flows, trust boundaries |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Environments, staging, release gates, deploy, rollback, troubleshooting |
+| [docs/SECURITY.md](docs/SECURITY.md) | Controls, limits, secrets, residual risks |
+| [docs/SPEECH_ENGINE.md](docs/SPEECH_ENGINE.md) | Live voice sessions, provisioning, incident review |
+| [supabase/README.md](supabase/README.md) | Database migrations and how to apply them |
+| [docs/IOS_RELEASE_CHECKLIST.md](docs/IOS_RELEASE_CHECKLIST.md) | iOS audit and device test plan |
+| [docs/LEGAL_REVIEW_NOTES.md](docs/LEGAL_REVIEW_NOTES.md) | Policy decisions for the owner |
+| [.env.example](.env.example) | Every environment variable, with its default |
+| [CONVER_PRODUCTION_READINESS_REPORT.md](CONVER_PRODUCTION_READINESS_REPORT.md) | Current release status |
 
 ## Features
 
-- **Practice Lab** — Submit a response draft, get scored on Clarity / Confidence / Persuasion with specific strengths, improvements, and a rewritten stronger version
-- **AI Companion** — Live chat with your selected AI coach
-- **Briefing** — Set session context that feeds into all AI responses
-- **AI Profiles** — 6 coaches: Blaze, Echo, Sage, Nova, Rex, Luna
-- **Insights** — Score trends and session breakdown
-- **History** — Full session log
+- **Practice Lab**: written or spoken answers, scored with strengths,
+  improvements and a stronger rewrite.
+- **Voice**: a live spoken conversation with a coach.
+- **Debate**: argue a motion against an AI opponent.
+- **Cold Open**: practise starting a conversation with a stranger.
+- **Warm-up, Question Bank, Daily Challenge**: short drills.
+- **Real-time practice**: on-device camera feedback on eye contact and
+  expression.
+- **Insights and History**: trends, skill breakdown, saved sessions.
+- **Six coaches**: Blaze, Echo, Sage, Nova, Rex and Luna.
+- **Account**: password reset, data export, and immediate account deletion.
