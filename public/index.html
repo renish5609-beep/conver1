@@ -3535,7 +3535,7 @@ h1, h2, h3 {
               <div id="wu-status" style="font-size:12px;color:var(--muted2);font-family:'DM Mono',monospace;min-height:16px">Click the mic and speak your answer</div>
               <div id="wu-transcript" style="font-size:14px;color:var(--muted2);font-style:italic;min-height:40px;text-align:center;line-height:1.65;max-width:480px;width:100%">Your answer will appear here...</div>
               <div style="display:flex;align-items:center;gap:16px">
-                <button class="hold-btn idle" id="wu-mic-btn" style="width:64px;height:64px;font-size:22px" onclick="toggleWarmupListening()">○</button>
+                <button type="button" class="hold-btn idle" id="wu-mic-btn" aria-label="Microphone: tap to speak, tap again to send" onclick="toggleWarmupListening()">○</button>
               </div>
               <div style="font-size:10.5px;color:var(--muted);font-family:'DM Mono',monospace">Click to speak · Click again to submit</div>
               <button id="wu-submit-btn" onclick="submitWarmupAnswer()" style="display:none;background:var(--accent);border:none;border-radius:9px;color:#fff;font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:14px;padding:11px 28px;cursor:pointer;transition:all 0.2s">Submit Answer</button>
@@ -4085,11 +4085,11 @@ h1, h2, h3 {
           <div id="debate-live-screen" style="display:none">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px">
               <div style="display:flex;align-items:center;gap:10px">
-                <div id="debate-topic-display" style="font-family:'Space Grotesk',sans-serif;font-size:14px;font-weight:700;color:var(--text)"></div>
-                <span id="debate-side-badge" style="font-size:11px;padding:3px 10px;border-radius:20px;font-family:'DM Mono',monospace"></span>
+                <div id="debate-topic-display" class="ds-motion"></div>
+                <span id="debate-side-badge" class="ds-side-label"></span>
               </div>
               <div style="display:flex;align-items:center;gap:8px">
-                <span id="debate-round-badge" style="font-size:11px;color:var(--muted);font-family:'DM Mono',monospace">Round 1 / 3</span>
+                <span id="debate-round-badge" class="ds-round">Round 1 / 3</span>
                 <button onclick="resetDebate()" class="btn-ghost" style="width:auto;padding:6px 14px;font-size:12px">↺ New Debate</button>
               </div>
             </div>
@@ -4097,26 +4097,26 @@ h1, h2, h3 {
             <div id="debate-conversation">
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px">
                 <!-- Your coach -->
-                <div style="background:var(--bg1);border:1px solid rgba(var(--accent-rgb),0.2);border-radius:14px;padding:18px;display:flex;flex-direction:column;align-items:center;gap:10px">
-                  <div style="font-size:10px;color:var(--accent3);font-family:'DM Mono',monospace;letter-spacing:1.5px;text-transform:uppercase">Your Coach</div>
+                <div class="ds-debater">
+                  <div class="ds-debater-role">Your coach</div>
                   <canvas id="debate-face-a" width="100" height="100" style="width:100px;height:100px;border-radius:50%"></canvas>
-                  <div id="debate-name-a" style="font-family:'Space Grotesk',sans-serif;font-size:14px;font-weight:700"></div>
-                  <div id="debate-status-a" style="font-size:10.5px;color:var(--muted2);font-family:'DM Mono',monospace;min-height:14px;text-align:center"></div>
+                  <div id="debate-name-a" class="ds-debater-name"></div>
+                  <div id="debate-status-a" class="ds-debater-status" aria-live="polite"></div>
                   <div id="debate-log-a" style="width:100%;max-height:180px;overflow-y:auto;display:flex;flex-direction:column;gap:6px"></div>
                 </div>
                 <!-- Opposition -->
-                <div style="background:var(--bg1);border:1px solid rgba(248,113,113,0.2);border-radius:14px;padding:18px;display:flex;flex-direction:column;align-items:center;gap:10px">
-                  <div style="font-size:10px;color:var(--red);font-family:'DM Mono',monospace;letter-spacing:1.5px;text-transform:uppercase">Opposition</div>
+                <div class="ds-debater">
+                  <div class="ds-debater-role">Opponent</div>
                   <canvas id="debate-face-b" width="100" height="100" style="width:100px;height:100px;border-radius:50%"></canvas>
-                  <div id="debate-name-b" style="font-family:'Space Grotesk',sans-serif;font-size:14px;font-weight:700"></div>
-                  <div id="debate-status-b" style="font-size:10.5px;color:var(--muted2);font-family:'DM Mono',monospace;min-height:14px;text-align:center"></div>
+                  <div id="debate-name-b" class="ds-debater-name"></div>
+                  <div id="debate-status-b" class="ds-debater-status" aria-live="polite"></div>
                   <div id="debate-log-b" style="width:100%;max-height:180px;overflow-y:auto;display:flex;flex-direction:column;gap:6px"></div>
                 </div>
               </div>
 
               <!-- Voice input -->
-              <div style="background:var(--bg1);border:1px solid var(--border);border-radius:14px;padding:18px;display:flex;flex-direction:column;align-items:center;gap:12px">
-                <div id="debate-transcript" style="font-size:14px;color:var(--muted2);font-style:italic;min-height:36px;text-align:center;line-height:1.65;max-width:500px">Hold the button and make your argument...</div>
+              <div class="ds-debate-input">
+                <div id="debate-transcript" class="ds-transcript" aria-live="polite">Tap the microphone to make your argument, then tap again to send.</div>
                 <div style="display:flex;align-items:center;gap:14px">
                   <div id="debate-waveform" style="display:flex;gap:3px;align-items:center;height:22px">
                     <div class="wave-bar" id="dwb0" style="height:4px"></div><div class="wave-bar" id="dwb1" style="height:6px"></div>
@@ -4125,7 +4125,7 @@ h1, h2, h3 {
                     <div class="wave-bar" id="dwb6" style="height:10px"></div><div class="wave-bar" id="dwb7" style="height:6px"></div>
                     <div class="wave-bar" id="dwb8" style="height:4px"></div>
                   </div>
-                  <button class="hold-btn idle" id="debate-mic-btn" style="width:64px;height:64px;font-size:22px"
+                  <button type="button" class="hold-btn idle" id="debate-mic-btn" aria-label="Microphone: tap to speak, tap again to send"
                     onclick="toggleDebateListening()">○</button>
                   <div style="width:65px"></div>
                 </div>
@@ -4192,18 +4192,18 @@ h1, h2, h3 {
           <div id="coldopen-live" style="display:none">
             <div id="co-live-chat" style="display:grid;grid-template-columns:1fr 360px;gap:20px;align-items:start">
               <div>
-                <div style="background:rgba(251,191,36,0.07);border:1px solid rgba(251,191,36,0.2);border-radius:12px;padding:16px 20px;margin-bottom:16px">
-                  <div style="font-size:10px;color:var(--amber);font-family:'DM Mono',monospace;letter-spacing:1.5px;text-transform:uppercase;margin-bottom:6px">Your Scenario</div>
-                  <div id="co-scenario-text" style="font-size:14px;color:var(--text);line-height:1.7"></div>
+                <div class="ds-brief">
+                  <div class="ds-brief-label">Your situation</div>
+                  <div id="co-scenario-text" class="ds-brief-text"></div>
                 </div>
                 <div class="panel" style="display:flex;flex-direction:column;height:400px">
                   <div id="co-messages" style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:10px;margin-bottom:12px;scroll-behavior:smooth"></div>
                   <div style="display:flex;flex-direction:column;align-items:center;gap:10px;padding-top:12px;border-top:1px solid var(--border)">
-                    <div id="co-transcript" style="font-size:13px;color:var(--muted2);font-style:italic;min-height:28px;text-align:center">Hold the button to respond...</div>
+                    <div id="co-transcript" class="ds-transcript" aria-live="polite">Tap the microphone to speak, then tap again to send.</div>
                     <div style="display:flex;align-items:center;gap:12px">
-                      <button class="hold-btn idle" id="co-mic-btn" style="width:56px;height:56px;font-size:20px"
+                      <button type="button" class="hold-btn idle" id="co-mic-btn" aria-label="Microphone: tap to speak, tap again to send"
                         onclick="toggleCOListening()">○</button>
-                      <button onclick="endColdOpen()" style="background:transparent;border:1px solid var(--border2);border-radius:8px;color:var(--muted2);font-size:12px;padding:7px 14px;cursor:pointer;font-family:'Plus Jakarta Sans',sans-serif">End Session</button>
+                      <button type="button" class="btn-ghost ds-end-btn" onclick="endColdOpen()">End Session</button>
                     </div>
                   </div>
                 </div>
@@ -4211,13 +4211,13 @@ h1, h2, h3 {
               <div style="display:flex;flex-direction:column;gap:14px">
                 <div class="panel" style="text-align:center">
                   <div id="co-face-orb" style="margin-bottom:10px;display:flex;justify-content:center"><!-- orb injected by JS --></div>
-                  <div id="co-person-name" style="font-family:'Space Grotesk',sans-serif;font-size:15px;font-weight:700;margin-bottom:4px"></div>
-                  <div id="co-person-role" style="font-size:12px;color:var(--muted2);font-family:'DM Mono',monospace"></div>
-                  <div id="co-status" style="font-size:11px;color:var(--muted);margin-top:8px;min-height:14px"></div>
+                  <div id="co-person-name" class="ds-debater-name"></div>
+                  <div id="co-person-role" class="ds-debater-status"></div>
+                  <div id="co-status" class="ds-debater-status" aria-live="polite"></div>
                 </div>
                 <div class="panel">
                   <div class="panel-title">Live Tips</div>
-                  <div id="co-tips" style="font-size:13px;color:var(--muted2);line-height:1.9">
+                  <div id="co-tips" class="ds-tips">
                     <div>Be warm and genuine</div>
                     <div>Find common ground fast</div>
                     <div>Ask about them, not just yourself</div>
@@ -9797,10 +9797,7 @@ async function startDebate() {
   document.getElementById('debate-topic-display').textContent = '\u201c' + topic + '\u201d';
 
   const sideBadge = document.getElementById('debate-side-badge');
-  sideBadge.textContent = debateSide === 'for' ? 'You: FOR ✓' : 'You: AGAINST ✗';
-  sideBadge.style.cssText = debateSide === 'for'
-    ? 'font-size:11px;padding:3px 10px;border-radius:20px;font-family:DM Mono,monospace;background:rgba(79,195,247,0.1);color:var(--accent2);border:1px solid rgba(79,195,247,0.25)'
-    : 'font-size:11px;padding:3px 10px;border-radius:20px;font-family:DM Mono,monospace;background:rgba(248,113,113,0.1);color:var(--red);border:1px solid rgba(248,113,113,0.25)';
+  sideBadge.textContent = debateSide === 'for' ? 'You argue for' : 'You argue against';
 
   document.getElementById('debate-name-a').textContent = debateCoachA;
   document.getElementById('debate-name-b').textContent = debateCoachB;
@@ -9811,7 +9808,7 @@ async function startDebate() {
   }
   document.getElementById('debate-log-a').innerHTML = '';
   document.getElementById('debate-log-b').innerHTML = '';
-  document.getElementById('debate-transcript').textContent = 'Hold the button and make your argument...';
+  document.getElementById('debate-transcript').textContent = 'Tap the microphone to make your argument, then tap again to send.';
   updateDebateRound();
 
   if (debateFaceAnimA) cancelAnimationFrame(debateFaceAnimA);
@@ -10120,7 +10117,7 @@ async function stopDebateListening(){
     debateHistoryA.push({role:'assistant',content:replyA});debateHistoryB.push({role:'assistant',content:replyB});
     debateOppResponses.push(replyB);
     addDebateLogMsg('a',debateCoachA,replyA);addDebateLogMsg('b',debateCoachB,replyB);
-    document.getElementById('debate-transcript').textContent=isLastRound?'Debate complete! Calculating your score...':'Hold the button and make your next argument...';
+    document.getElementById('debate-transcript').textContent=isLastRound?'Debate complete. Scoring your arguments…':'Tap the microphone for your next argument.';
     await speakDebate(replyA,'a');await speakDebate(replyB,'b');
     if(isLastRound){await scoreDebate();}
     else{document.getElementById('debate-global-status').textContent=`Round ${debateRound+1} — keep pushing!`;}
