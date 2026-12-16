@@ -183,7 +183,7 @@ Not done, per your instruction: no builds, no TestFlight and no signing changes.
 | e2e | auth-flows | 8 |
 | accessibility | axe-core, WCAG 2.2 A/AA | 28 views, 0 violations |
 
-The same suite runs in GitHub Actions (`ci.yml`), with outbound traffic sent to a dead proxy and the provider keys left empty. Runs 49914878507 and 49915778627 passed.
+The same suite runs in GitHub Actions (`ci.yml`), with outbound traffic sent to a dead proxy and the provider keys left empty. Runs 49914878507, 49915778627 and 49932910528 (the latest commit) passed. Run 49931108799 failed in the accessibility scan: CI caught the toast mid-fade under reduced motion, which was a real motion-preference bug. It is fixed in `conver-ds.css`.
 
 Not run:
 - any live call to Anthropic, Supabase, ElevenLabs, Deepgram or Resend;
