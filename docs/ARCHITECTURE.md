@@ -90,7 +90,7 @@ flowchart LR
 | Database | Row level security: own rows only; `app_stats` and `increment_stat` server-only |
 | ElevenLabs → API (WebSocket) | JWT signed with a key derived from the ElevenLabs API key, issuer and audience checked, 60s leeway; engine id must match the session |
 | Guest voice prompts | Built on the server from allowlisted modes and voices and length-limited fields; the browser cannot send a system prompt |
-| Third-party scripts | Pinned versions; Subresource Integrity once checked against the CDN (`scripts/cdn-integrity.cjs`) |
+| Third-party scripts | Pinned versions with Subresource Integrity (`scripts/cdn-integrity.cjs`) |
 
 ## State
 

@@ -80,6 +80,22 @@ const ANSWER = 'I led the migration of our billing platform to a new provider, w
       });
     }
 
+    await check('performance: idle overview runs no infinite animation on a non-composited property', async () => {
+      // Phase I measured ~60 style recalculations a second on an idle overview: the streak
+      // chip pulsed box-shadow forever. Infinite animations may only touch opacity/transform.
+      const { page, context } = await newPage(browser);
+      await enterAsGuest(page);
+      await page.evaluate(() => navTo('home'));
+      await page.waitForTimeout(500);
+      const offenders = await page.evaluate(() => document.getAnimations()
+        .filter(a => a.effect && a.effect.getTiming().iterations === Infinity && a.playState === 'running')
+        .flatMap(a => a.effect.getKeyframes().flatMap(k => Object.keys(k))
+          .filter(p => !['offset', 'easing', 'composite', 'computedOffset', 'opacity', 'transform', 'translate', 'rotate', 'scale'].includes(p))
+          .map(p => `${a.animationName || 'anim'} on ${a.effect.target?.id || a.effect.target?.className || '?'}: ${p}`)));
+      assert.deepEqual([...new Set(offenders)], []);
+      await context.close();
+    });
+
     await check('practice: an AI failure shows an error and records nothing', async () => {
       const { page, errors, context } = await newPage(browser, { stubs: { '/api/chat': r => r.fulfill({ status: 500, json: { error: 'upstream down' } }) } });
       await enterAsGuest(page);

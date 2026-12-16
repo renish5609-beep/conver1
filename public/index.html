@@ -8,7 +8,7 @@
 <link rel="icon" type="image/svg+xml" href="/conver-mic.svg?v=3"/>
 <link rel="apple-touch-icon" href="/app-icon.png?v=3">
 <script src="/api/config.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
 <!-- Third-party scripts are pinned to exact versions so a new upstream release
      cannot change the app without a commit (scripts/cdn-integrity.cjs checks
      them and adds Subresource Integrity hashes). lottie-web and the legacy
@@ -16,11 +16,11 @@
      @elevenlabs/client's dist/lib.iife.js is a self-contained bundle
      (livekit-client inlined) exposing window.ElevenLabsClient, used by the
      Speech Engine voice sessions and Scribe speech recognition. -->
-<script src="https://cdn.jsdelivr.net/npm/@elevenlabs/client@1.43.0/dist/lib.iife.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@elevenlabs/client@1.43.0/dist/lib.iife.js" integrity="sha384-dfxjZLfpopTCA35jt+pWJz7M9Ja7XnrvREZBfI0guMb35DkMl8X/EwtOblirjmab" crossorigin="anonymous"></script>
 <!-- MediaPipe Face Mesh — runs in browser via WebAssembly -->
-<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js" crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils@0.6.1675466023/control_utils.js" crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/face_mesh.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js" integrity="sha384-q1KhAZhJcJXr3zfC3Tz07pBqQSabwFIZhXlmlUAB8s0zk4ETWERkIKGBCFQ5Jc3e" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils@0.6.1675466023/control_utils.js" integrity="sha384-thKklr83mMkmn5Oz6g4Hjh6DDhvg7+2drGC/ftFqIvpCagFo9sKRttSmILlAEhjO" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/face_mesh.js" integrity="sha384-nKiz5QrpRlMQLw5nrZcprT7N9vmmAcIgV8TuGuep4x91V4JIPsXa+D44Wxj0guoa" crossorigin="anonymous"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Geist+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
@@ -1758,12 +1758,21 @@ input:focus,select:focus,textarea:focus{
   border-radius:20px;background:rgba(251,191,36,0.08);
   border:1px solid rgba(251,191,36,0.22);color:var(--amber);
   font-family:'DM Mono',monospace;white-space:nowrap;
+  position:relative;
+}
+/* The glow is drawn once on a pseudo-element and only its opacity animates,
+   so the compositor runs it. Animating box-shadow directly forced a style
+   recalculation and repaint on every frame of the overview (Phase II). */
+.streak-chip::after{
+  content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  box-shadow:0 0 10px rgba(251,191,36,0.25);opacity:0;
   animation:streakPulse 3s ease-in-out infinite;
 }
 @keyframes streakPulse{
-  0%,100%{box-shadow:0 0 0 rgba(251,191,36,0)}
-  50%{box-shadow:0 0 10px rgba(251,191,36,0.25)}
+  0%,100%{opacity:0}
+  50%{opacity:1}
 }
+body.reducemotion .streak-chip::after{animation:none}
 
 /* ── TAGS ────────────────────────────────────────────────────── */
 .tag-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}

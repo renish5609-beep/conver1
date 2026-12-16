@@ -1,5 +1,6 @@
 // Checks the third-party <script> tags in public/*.html:
-//   - every one is pinned to an exact version (no @latest, no bare @2);
+//   - every one is pinned to an exact version (no @latest, no bare @2) and
+//     carries an integrity attribute;
 //   - with --fetch, downloads each pinned file, computes its sha384, and
 //     reports whether the page's integrity attribute matches;
 //   - with --fetch --write, adds or corrects integrity="sha384-..." and
@@ -27,7 +28,11 @@ const PINNED = /\/npm\/(@[^/]+\/)?[^/@]+@\d+\.\d+\.\d+[^/]*\//;
       const pinned = PINNED.test(url);
       if (!pinned) { problems++; console.error(`UNPINNED ${file}: ${url}`); continue; }
       const have = (tag.match(/\bintegrity="([^"]+)"/) || [])[1];
-      if (!args.has('--fetch')) { console.log(`pinned   ${file}: ${url}${have ? ' (has integrity)' : ''}`); continue; }
+      if (!args.has('--fetch')) {
+        if (!have) { problems++; console.error(`NO SRI   ${file}: ${url} (run with --fetch --write)`); continue; }
+        console.log(`pinned   ${file}: ${url} (integrity set)`);
+        continue;
+      }
       const res = await fetch(url);
       if (!res.ok) { problems++; console.error(`FETCH ${res.status} ${url}`); continue; }
       const want = 'sha384-' + crypto.createHash('sha384').update(Buffer.from(await res.arrayBuffer())).digest('base64');

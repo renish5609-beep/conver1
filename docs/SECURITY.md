@@ -39,7 +39,7 @@ vulnerability.
 | Headers | `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, COOP, `Permissions-Policy` (microphone and camera for this site only), HSTS in production, `no-store` on the API, `no-cache` on pages | `lib/security.js`, `server.js` |
 | CSP | Report-only by default (`CSP_MODE=enforce` to enforce); reports go to `/api/csp-report`; `npm run lint` checks that every third-party load is listed | `lib/security.js`, `scripts/check-csp-origins.cjs` |
 | CORS | Same-origin and listed origins only; other origins cannot make state-changing calls (403) | `lib/security.js` `originGuard` |
-| Supply chain | Exact-version CDN scripts; SRI hashes written from CDN bytes by `scripts/cdn-integrity.cjs`; `npm audit` gate in CI; test-only packages kept apart in `tests/` | |
+| Supply chain | Exact-version CDN scripts with Subresource Integrity (hashes taken from the CDN's bytes, checked equal to the npm packages; lint fails if one is missing); `npm audit` gate in CI; test-only packages kept apart in `tests/` | |
 | Voice WebSocket | JWT verified on every connection; session must exist, be unexpired and match the engine; duration enforced on the server | `lib/speechEngines.js`, `lib/voiceSessions.js` |
 | Operations | `/internal/metrics` answers 404 unless `METRICS_TOKEN` is set and presented (constant-time compare); graceful shutdown | `server.js` |
 
@@ -85,9 +85,6 @@ IPv6 grouping.
 4. **The Supabase fallback in the page.** If `/api/config.js` cannot load,
    the page falls back to the production project's public URL and anon key.
    Every environment must set its own `SUPABASE_URL`.
-5. **SRI is pending.** The integrity hashes are added once the CDN can be
-   reached from the build environment (`node scripts/cdn-integrity.cjs
-   --fetch --write`). Versions are already pinned.
-6. **Deepgram model improvement.** Unless requests opt out, Deepgram may keep
+5. **Deepgram model improvement.** Unless requests opt out, Deepgram may keep
    audio to improve its models. This is a cost and privacy decision for the
    owner: see `docs/LEGAL_REVIEW_NOTES.md`.
