@@ -11,12 +11,12 @@ const BASE = process.env.CONVER_URL || 'http://localhost:3100';
 const LIB = process.env.CONVER_LIB_DIR || path.join(process.env.NODE_PATH || '', '');
 
 const CDN = [
-  [/supabase-js@2\/dist\/umd\/supabase\.js/, '@supabase/supabase-js/dist/umd/supabase.js'],
+  [/supabase-js@[\d.]+\/dist\/umd\/supabase\.js/, '@supabase/supabase-js/dist/umd/supabase.js'],
   [/lottie-web\/5\.12\.2\/lottie\.min\.js/, 'lottie-web/build/player/lottie.min.js'],
-  [/@elevenlabs\/client\/dist\/lib\.iife\.js/, '@elevenlabs/client/dist/lib.iife.js'],
-  [/@mediapipe\/camera_utils\/camera_utils\.js/, '@mediapipe/camera_utils/camera_utils.js'],
-  [/@mediapipe\/control_utils\/control_utils\.js/, '@mediapipe/control_utils/control_utils.js'],
-  [/@mediapipe\/face_mesh\/face_mesh\.js/, '@mediapipe/face_mesh/face_mesh.js'],
+  [/@elevenlabs\/client(@[\d.]+)?\/dist\/lib\.iife\.js/, '@elevenlabs/client/dist/lib.iife.js'],
+  [/@mediapipe\/camera_utils(@[\d.]+)?\/camera_utils\.js/, '@mediapipe/camera_utils/camera_utils.js'],
+  [/@mediapipe\/control_utils(@[\d.]+)?\/control_utils\.js/, '@mediapipe/control_utils/control_utils.js'],
+  [/@mediapipe\/face_mesh(@[\d.]+)?\/face_mesh\.js/, '@mediapipe/face_mesh/face_mesh.js'],
 ];
 
 async function launch() {

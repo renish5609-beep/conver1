@@ -8,27 +8,19 @@
 <link rel="icon" type="image/svg+xml" href="/conver-mic.svg?v=3"/>
 <link rel="apple-touch-icon" href="/app-icon.png?v=3">
 <script src="/api/config.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@11labs/client@latest/dist/index.umd.js"></script>
-<!-- Separate package from the one above (@11labs/client is ElevenLabs' old
-     pre-rebrand name, pinned at 0.2.0 and — checked directly — its UMD build
-     attaches to window.client when loaded via a plain <script> tag, not
-     window.ElevenLabsClient like the code above assumes; that pre-existing
-     assumption was already dead, so this doesn't newly conflict with
-     anything). @elevenlabs/client is the current, actively developed
-     package with real WebRTC/conversationToken support, needed for the
-     Speech Engine integration below. Its dist/lib.iife.js is a genuinely
-     self-contained bundle (livekit-client and everything else inlined, ~1MB)
-     built for exactly this no-bundler <script>-tag use case — verified by
-     inspecting the published package, not assumed. If this CDN ever fails
-     to load inside the iOS WKWebView, the fix is to download this exact
-     file and inline it here instead of loading it remotely. -->
-<script src="https://cdn.jsdelivr.net/npm/@elevenlabs/client/dist/lib.iife.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js"></script>
+<!-- Third-party scripts are pinned to exact versions so a new upstream release
+     cannot change the app without a commit (scripts/cdn-integrity.cjs checks
+     them and adds Subresource Integrity hashes). lottie-web and the legacy
+     @11labs/client bundle were loaded here but never used, and are removed.
+     @elevenlabs/client's dist/lib.iife.js is a self-contained bundle
+     (livekit-client inlined) exposing window.ElevenLabsClient, used by the
+     Speech Engine voice sessions and Scribe speech recognition. -->
+<script src="https://cdn.jsdelivr.net/npm/@elevenlabs/client@1.43.0/dist/lib.iife.js"></script>
 <!-- MediaPipe Face Mesh — runs in browser via WebAssembly -->
-<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils@0.6.1675466023/control_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/face_mesh.js" crossorigin="anonymous"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Geist+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
@@ -5346,7 +5338,7 @@ const RealTimeAnalyzer = {
   async init() {
     if (this.faceMesh) return; // already initialized
     this.faceMesh = new FaceMesh({
-      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`
+      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/${file}`
     });
     this.faceMesh.setOptions({
       maxNumFaces: 1,
@@ -8802,7 +8794,7 @@ function addVoiceLog(who,text,type){
   const placeholder=log.querySelector('div[style]');if(placeholder)placeholder.remove();
   const dot=type==='ai'?COACHES[who]?.color||'var(--accent3)':'var(--muted2)';
   const item=document.createElement('div');item.className='vlog-item';
-  item.innerHTML=`<div class="vlog-who"><span class="dot" style="background:${dot}"></span>${who}</div><div class="vlog-text">${escHtml(text)}</div>`;
+  item.innerHTML=`<div class="vlog-who"><span class="dot" style="background:${dot}"></span>${escHtml(who)}</div><div class="vlog-text">${escHtml(text)}</div>`;
   log.appendChild(item);log.scrollTop=log.scrollHeight;
 }
 
@@ -11373,7 +11365,7 @@ function addCOMsg(who,text,isUser){
   const msgs=document.getElementById('co-messages');
   const div=document.createElement('div');
   div.style.cssText=`display:flex;flex-direction:column;align-items:${isUser?'flex-end':'flex-start'}`;
-  div.innerHTML=`<div class="co-msg ${isUser?'co-msg-you':'co-msg-them'}"><div class="co-msg-name">${who}</div>${escHtml(text)}</div>`;
+  div.innerHTML=`<div class="co-msg ${isUser?'co-msg-you':'co-msg-them'}"><div class="co-msg-name">${escHtml(who)}</div>${escHtml(text)}</div>`;
   msgs.appendChild(div);msgs.scrollTop=msgs.scrollHeight;
 }
 
