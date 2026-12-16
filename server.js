@@ -16,7 +16,12 @@ const PORT = process.env.PORT || 3000;
 // block near the bottom of this file. anthropic here is a real SDK client
 // (unlike /api/chat below, which is a raw-fetch proxy) because
 // session.sendResponse() needs a real streaming async-iterable to auto-parse.
-const el = new ElevenLabsClient({ apiKey: process.env.ELEVENLABS_API_KEY });
+// The SDK constructor throws when no key is present, which used to crash the
+// whole server at boot even though every ElevenLabs route already guards on
+// ELEVENLABS_API_KEY. Only construct it when a key exists.
+const el = process.env.ELEVENLABS_API_KEY
+  ? new ElevenLabsClient({ apiKey: process.env.ELEVENLABS_API_KEY })
+  : null;
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 // conversationId -> { mode, systemPrompt, maxRounds }. Keyed by the REAL
 // conversationId that getWebrtcToken() already returns up front (see the
@@ -78,7 +83,34 @@ function augmentSystemPrompt(meta, transcript) {
 }
 
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '1mb' }));
+
+// Express 4 doesn't forward rejected promises from async handlers, so a
+// thrown network error (Supabase/Anthropic unreachable) used to leave the
+// request hanging and surface as an unhandledRejection. Route every handler's
+// rejection to the JSON error handler at the bottom of this file.
+for (const method of ['get', 'post']) {
+  const register = app[method].bind(app);
+  app[method] = (route, ...handlers) => {
+    if (!handlers.length) return register(route); // app.get('setting')
+    return register(route, ...handlers.map(h => (typeof h === 'function' && h.length < 4)
+      ? (req, res, next) => {
+          try {
+            const out = h(req, res, next);
+            if (out && typeof out.then === 'function') out.catch(next);
+          } catch (err) { next(err); }
+        }
+      : h));
+  };
+}
+
+const ACCOUNT_ROUTES = /^\/api\/(auth|user)\//;
+app.use((req, res, next) => {
+  if (!supabaseConfigured && ACCOUNT_ROUTES.test(req.path)) {
+    return res.status(503).json({ error: 'Accounts are unavailable right now. You can keep practicing as a guest.' });
+  }
+  next();
+});
 app.use(express.static(path.join(__dirname, 'public'), { index: false }));
 
 // ── Validate env vars loudly at startup ──────────────────────────────────────
@@ -88,7 +120,8 @@ const rawKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_AN
 console.log('\n── Supabase config check ──────────────────────');
 console.log('SUPABASE_URL:', rawUrl ? `"${rawUrl}"` : 'MISSING');
 console.log('Using key type:', process.env.SUPABASE_SERVICE_ROLE_KEY ? 'SERVICE_ROLE' : (process.env.SUPABASE_ANON_KEY ? 'ANON (fallback)' : 'MISSING'));
-console.log('Key length:', rawKey.length, rawKey.length > 0 ? `(starts "${rawKey.slice(0,15)}...")` : '');
+// Never log any part of the key itself — length is enough to spot an empty/truncated value.
+console.log('Key length:', rawKey.length);
 if (!rawUrl.startsWith('https://') || !rawUrl.includes('.supabase.co')) {
   console.log('WARNING: SUPABASE_URL looks malformed! Expected format: https://xxxxx.supabase.co');
 }
@@ -107,10 +140,16 @@ console.log('──────────────────────�
 // directly: an upsert that succeeds before any signInWithPassword() call on
 // this client starts failing with "new row violates row-level security
 // policy" immediately after one, with nothing else changed.
-const supabase = createClient(rawUrl, rawKey, {
-  auth: { autoRefreshToken: false, persistSession: false },
-  db: { schema: 'public' },
-});
+// When Supabase isn't configured (local development, previews without
+// secrets) the server still boots: account routes answer 503 with a clear
+// message instead of the process crashing on createClient('').
+const supabaseConfigured = Boolean(rawUrl && rawKey);
+const supabase = supabaseConfigured
+  ? createClient(rawUrl, rawKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+      db: { schema: 'public' },
+    })
+  : null;
 
 // Fresh, throwaway client for any operation that touches user identity
 // (sign up, sign in, token verification, sign out) — isolates their session
@@ -122,6 +161,10 @@ function freshAuthClient() {
 
 // Quick connectivity test at boot
 (async () => {
+  if (!supabaseConfigured) {
+    console.log('WARNING: Supabase not configured — sign-in, history and stats routes will answer 503.\n');
+    return;
+  }
   try {
     const { error } = await supabase.from('profiles').select('id').limit(1);
     if (error) console.log('WARNING: Supabase test query failed:', JSON.stringify(error, null, 2));
@@ -364,7 +407,9 @@ app.get('/api/user/stats', requireAuth, async (req, res) => {
 
 app.post('/api/user/stats', requireAuth, async (req, res) => {
   const { stats, allowDecrease } = req.body;
-  const payload = { user_id: req.user.id, ...stats, updated_at: new Date().toISOString() };
+  // Server-owned fields go last so a client payload can never redirect the
+  // write to another account's row.
+  const payload = { ...(stats || {}), user_id: req.user.id, updated_at: new Date().toISOString() };
   // A stale browser tab (old cached JS, or just a tab that's been open since
   // before a more recent session elsewhere) holds a lower total_sessions/xp
   // in memory. Since this endpoint blindly upserted whatever the client
@@ -426,7 +471,12 @@ app.post('/api/user/stats', requireAuth, async (req, res) => {
 
 app.post('/api/user/session', requireAuth, async (req, res) => {
   const { session } = req.body;
-  const { error } = await supabase.from('sessions').insert({ user_id: req.user.id, ...session });
+  if (!session || typeof session !== 'object' || Array.isArray(session)) {
+    return res.status(400).json({ error: 'session object is required' });
+  }
+  // user_id last: the client must not be able to file a session under someone else.
+  const { id: _ignoredId, ...fields } = session;
+  const { error } = await supabase.from('sessions').insert({ ...fields, user_id: req.user.id });
   if (error) { console.error('Session save error:', error); return res.status(400).json({ error: error.message }); }
   res.json({ success: true });
 });
@@ -451,6 +501,7 @@ app.post('/api/user/profile', requireAuth, async (req, res) => {
 // (key text primary key, value int8 default 0) to exist in Supabase with a
 // guest_visits row seeded first — see setup notes.
 app.post('/api/guest-visit', async (req, res) => {
+  if (!supabaseConfigured) return res.json({ success: false });
   try {
     const { error: rpcError } = await supabase.rpc('increment_stat', { stat_key: 'guest_visits' });
     if (rpcError) {
@@ -475,6 +526,7 @@ app.post('/api/guest-visit', async (req, res) => {
 });
 
 app.get('/api/guest-visits', async (req, res) => {
+  if (!supabaseConfigured) return res.json({ count: 0 });
   try {
     const { data } = await supabase
       .from('app_stats').select('value').eq('key', 'guest_visits').maybeSingle();
@@ -751,8 +803,20 @@ app.get('/app', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
+// Unknown API paths are a client bug, not a page: answer JSON 404 instead of
+// sending index.html, which callers would then fail to parse as JSON.
+app.all('/api/*', (req, res) => res.status(404).json({ error: 'Not found' }));
+
 app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
+});
+
+// eslint-disable-next-line no-unused-vars
+app.use((err, req, res, next) => {
+  console.error('Unhandled route error on', req.method, req.path, '-', err?.message || err);
+  if (res.headersSent) return;
+  const status = err?.type === 'entity.too.large' ? 413 : (err?.status && err.status < 500 ? err.status : 500);
+  res.status(status).json({ error: status === 500 ? 'Something went wrong on our side. Please try again.' : (err.message || 'Bad request') });
 });
 
 const httpServer = http.createServer(app);
