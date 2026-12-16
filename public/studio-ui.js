@@ -261,9 +261,14 @@
     if (previous.page === 'insights' && previous.sub !== 'insights') return 'Insights';
     return (typeof PAGE_TITLES === 'object' && PAGE_TITLES[previous.page]) || 'Back';
   }
+  // Primary destinations are always one tap away in the sidebar / tab bar,
+  // so a history "back" there only echoed whichever page happened to be
+  // visited last ("← Warmup" on Practice Lab). Back is reserved for pages
+  // that sit outside the primary navigation (Settings, Help).
+  const PRIMARY_PAGES = new Set(['home', 'practice', 'voice', 'coldopen', 'warmup', 'insights']);
   function syncBack() {
     const current = state();
-    const atRoot = current.page === 'home' && !trail.length;
+    const atRoot = PRIMARY_PAGES.has(current.page);
     window.showBackBtn(!atRoot, previousLabel());
   }
   function commit(before, after, reverse = false) {
@@ -344,6 +349,16 @@
   }
   window.handleBackBtn = function() {
     const before = state();
+    // On a primary page the back button only appears mid-flow (a live voice
+    // session, a running Cold Open, an open warmup question, a debate). It
+    // exits that flow back to the page's own setup rather than jumping to
+    // whichever page was visited before.
+    if (PRIMARY_PAGES.has(before.page)) {
+      if (before.page === 'practice' && before.sub === 'debate' && typeof window.resetDebate === 'function') window.resetDebate();
+      else if (typeof originalBack === 'function') originalBack();
+      syncBack();
+      return;
+    }
     cleanup(before);
     const destination = trail.pop() || {page:'home', sub:''};
     restoring = true;

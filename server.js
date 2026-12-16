@@ -89,7 +89,7 @@ app.use(express.json({ limit: '1mb' }));
 // thrown network error (Supabase/Anthropic unreachable) used to leave the
 // request hanging and surface as an unhandledRejection. Route every handler's
 // rejection to the JSON error handler at the bottom of this file.
-for (const method of ['get', 'post']) {
+for (const method of ['get', 'post', 'delete']) {
   const register = app[method].bind(app);
   app[method] = (route, ...handlers) => {
     if (!handlers.length) return register(route); // app.get('setting')
@@ -489,6 +489,15 @@ app.get('/api/user/sessions', requireAuth, async (req, res) => {
   res.json({ sessions: data });
 });
 
+// Clear History in Settings. Without this the client-side clear was undone on
+// the next load: GET /api/user/stats raises total_sessions back up to the
+// number of stored session rows, and /api/user/sessions returns them all.
+app.delete('/api/user/sessions', requireAuth, async (req, res) => {
+  const { error } = await supabase.from('sessions').delete().eq('user_id', req.user.id);
+  if (error) { console.error('Session clear error:', error); return res.status(400).json({ error: error.message }); }
+  res.json({ success: true });
+});
+
 app.post('/api/user/profile', requireAuth, async (req, res) => {
   const { error } = await supabase.from('profiles').upsert({ id: req.user.id, email: req.user.email });
   if (error) return res.status(400).json({ error: error.message });
@@ -547,17 +556,56 @@ app.get('/api/coldopen-voice', (req, res) => {
   res.json({ voiceId: getColdOpenVoiceForGender(gender), gender });
 });
 
+// ── Abuse limits for the paid AI proxies ─────────────────────────────────────
+// /api/chat and /api/speak must stay open to guests (guest practice uses them
+// without an account), so they can't simply require auth. Instead each client
+// IP gets a sliding-window budget, and request sizes are bounded, so the
+// server's keys can't be used as a free general-purpose proxy.
+function rateLimit({ windowMs, max }) {
+  const hits = new Map();
+  setInterval(() => {
+    const cutoff = Date.now() - windowMs;
+    for (const [key, times] of hits) {
+      const fresh = times.filter(t => t > cutoff);
+      if (fresh.length) hits.set(key, fresh); else hits.delete(key);
+    }
+  }, windowMs).unref();
+  return (req, res, next) => {
+    const key = (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || 'unknown';
+    const now = Date.now();
+    const times = (hits.get(key) || []).filter(t => t > now - windowMs);
+    if (times.length >= max) {
+      res.setHeader('Retry-After', Math.ceil(windowMs / 1000));
+      return res.status(429).json({ error: 'You are going a little fast. Please wait a moment and try again.' });
+    }
+    times.push(now);
+    hits.set(key, times);
+    next();
+  };
+}
+const chatLimiter = rateLimit({ windowMs: 60_000, max: 40 });
+const speakLimiter = rateLimit({ windowMs: 60_000, max: 60 });
+const MAX_CHAT_MESSAGES = 60;
+const MAX_CHAT_CHARS = 60_000;
+const MAX_SPEAK_CHARS = 2_500;
+const VOICE_ID_RE = /^[A-Za-z0-9]{8,40}$/;
+
 // ── Claude chat ───────────────────────────────────────────────────────────────
-app.post('/api/chat', async (req, res) => {
+app.post('/api/chat', chatLimiter, async (req, res) => {
   const { messages, system, maxTokens } = req.body;
   if (!process.env.ANTHROPIC_API_KEY) return res.status(500).json({ error: 'No Anthropic key' });
+  const validMessages = Array.isArray(messages) && messages.length > 0 && messages.length <= MAX_CHAT_MESSAGES
+    && messages.every(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string');
+  if (!validMessages) return res.status(400).json({ error: 'messages must be a non-empty array of {role, content}' });
+  const totalChars = messages.reduce((n, m) => n + m.content.length, 0) + (typeof system === 'string' ? system.length : 0);
+  if (totalChars > MAX_CHAT_CHARS) return res.status(413).json({ error: 'That is too long to analyze in one go. Try a shorter response.' });
   try {
     // Capped client override — callers with larger structured JSON output
     // (e.g. Mock Interview's 7-question debrief) can ask for more than the
     // 1000-token default without every other caller's request changing.
     const tokens = Math.min(Math.max(parseInt(maxTokens) || 1000, 1), 4000);
     const body = { model: 'claude-sonnet-4-5', max_tokens: tokens, messages };
-    if (system) body.system = system;
+    if (typeof system === 'string' && system) body.system = system;
     const response = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: {
@@ -576,10 +624,16 @@ app.post('/api/chat', async (req, res) => {
 });
 
 // ── ElevenLabs TTS ────────────────────────────────────────────────────────────
-app.post('/api/speak', async (req, res) => {
+app.post('/api/speak', speakLimiter, async (req, res) => {
   const { text, coach, voiceId: overrideVoiceId } = req.body;
   if (!process.env.ELEVENLABS_API_KEY) return res.status(500).json({ error: 'No ElevenLabs key' });
-  if (!text?.trim()) return res.status(400).json({ error: 'No text' });
+  if (typeof text !== 'string' || !text.trim()) return res.status(400).json({ error: 'No text' });
+  if (text.length > MAX_SPEAK_CHARS) return res.status(413).json({ error: 'Text too long to speak' });
+  // voiceId is interpolated into the upstream URL path: only accept a plain
+  // ElevenLabs id, never anything that could traverse to another endpoint.
+  if (overrideVoiceId !== undefined && overrideVoiceId !== null && overrideVoiceId !== '' && !VOICE_ID_RE.test(String(overrideVoiceId))) {
+    return res.status(400).json({ error: 'Invalid voice' });
+  }
 
   // Use override voiceId (for Cold Open) or fall back to coach voice
   const voiceId = overrideVoiceId || assignedVoices[coach] || assignedVoices.Blaze;
@@ -756,6 +810,16 @@ app.post('/api/contact', async (req, res) => {
   if (message.length > 2000) {
     return res.status(400).json({ error: 'Message too long — max 2000 characters.' });
   }
+  if (name.length > 120 || email.length > 254 || (topic && String(topic).length > 80)) {
+    return res.status(400).json({ error: 'One of the fields is too long.' });
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    return res.status(400).json({ error: 'Please enter a valid email address.' });
+  }
+  // Everything below lands in an HTML email; escape user text so a message
+  // can't inject markup or links into the inbox view.
+  const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const safe = { name: esc(name.trim()), email: esc(email.trim()), topic: esc(topic || 'General'), message: esc(message) };
 
   if (!process.env.RESEND_API_KEY) {
     console.error('Contact form error: RESEND_API_KEY is not set');
@@ -774,16 +838,16 @@ app.post('/api/contact', async (req, res) => {
       from: 'Conver <onboarding@resend.dev>',
       to: 'appconver@gmail.com',
       replyTo: email,
-      subject: `[Conver] ${topic || 'General'} — from ${name}`,
+      subject: `[Conver] ${String(topic || 'General').replace(/[\r\n]/g, ' ')} — from ${name.trim().replace(/[\r\n]/g, ' ')}`,
       html: `
         <div style="font-family:sans-serif;max-width:560px">
-          <h2 style="color:#7c6fff">New Conver Contact Form</h2>
-          <p><strong>Name:</strong> ${name}</p>
-          <p><strong>Email:</strong> <a href="mailto:${email}">${email}</a></p>
-          <p><strong>Topic:</strong> ${topic || 'General'}</p>
+          <h2 style="color:#2e3727">New Conver Contact Form</h2>
+          <p><strong>Name:</strong> ${safe.name}</p>
+          <p><strong>Email:</strong> <a href="mailto:${safe.email}">${safe.email}</a></p>
+          <p><strong>Topic:</strong> ${safe.topic}</p>
           <hr/>
           <p><strong>Message:</strong></p>
-          <div style="background:#f5f5f5;padding:16px;border-radius:8px;white-space:pre-wrap">${message}</div>
+          <div style="background:#f5f5f5;padding:16px;border-radius:8px;white-space:pre-wrap">${safe.message}</div>
         </div>
       `
     });

@@ -3279,7 +3279,7 @@ h1, h2, h3 {
         <div class="rm-title" id="rm-title">Session Report</div>
         <div class="rm-meta" id="rm-meta"></div>
       </div>
-      <button class="rm-close" onclick="closeReport()">✕ Close</button>
+      <button type="button" class="rm-close" onclick="closeReport()" aria-label="Close report"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
     </div>
     <div id="rm-overall" class="rm-overall"></div>
     <div class="rm-scores" id="rm-scores"></div>
@@ -3296,14 +3296,14 @@ h1, h2, h3 {
       <div class="rm-rewrite" id="rm-rewrite"></div>
     </div>
     <div class="rm-actions">
-      <button class="rm-btn rm-btn-ghost" onclick="closeReport()">Close</button>
-      <button class="rm-btn rm-btn-primary" onclick="printReport()">Save as PDF</button>
+      <button type="button" class="rm-btn rm-btn-ghost" onclick="printReport()">Save as PDF</button>
+      <button type="button" class="rm-btn rm-btn-primary" onclick="closeReport()">Done</button>
     </div>
   </div>
 </div>
 
 <!-- TOAST -->
-<div class="toast" id="toast"><span class="toast-icon" id="toast-icon">✓</span><span id="toast-msg"></span></div>
+<div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"><span class="toast-icon" id="toast-icon">✓</span><span id="toast-msg"></span></div>
 
 
 <!-- AUTH SCREEN -->
@@ -8135,42 +8135,61 @@ async function callAI(messages,system,maxTokens){
 // ── Warmup ────────────────────────────────────────────────────────────────────
 
 // ── Practice ──────────────────────────────────────────────────────────────────
+// Coerce Claude's JSON into the exact shape the renderers and stats expect.
+// Scores arrive as numbers, numeric strings or occasionally out of range;
+// list fields can be missing or a single string. Run BEFORE any state change
+// so a malformed reply can never count a session and then fail to render.
+function clampScore(v, fallback) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.round(Math.min(10, Math.max(0, n)) * 10) / 10;
+}
+function asList(v) {
+  if (Array.isArray(v)) return v.filter(x => typeof x === 'string' && x.trim()).map(x => x.trim());
+  if (typeof v === 'string' && v.trim()) return [v.trim()];
+  return [];
+}
+function normalizeAnalysis(a) {
+  if (!a || typeof a !== 'object') throw new Error('Unexpected analysis format');
+  const out = Object.assign({}, a);
+  ['clarity','confidence','persuasion','storytelling','conciseness'].forEach(k => { out[k] = clampScore(a[k], 5); });
+  if (!['clarity','confidence','persuasion'].some(k => Number.isFinite(Number(a[k])))) throw new Error('Analysis had no scores');
+  const weighted = out.clarity*0.25 + out.confidence*0.20 + out.persuasion*0.25 + out.storytelling*0.15 + out.conciseness*0.15;
+  out.composite = clampScore(a.composite, Math.round(weighted * 10) / 10);
+  out.scoring_confidence = a.scoring_confidence == null ? null : clampScore(a.scoring_confidence, null);
+  out.strengths = asList(a.strengths);
+  out.improvements = asList(a.improvements);
+  ['overall','weak_skill','weak_skill_tip','filler_feedback','rewrite'].forEach(k => { out[k] = typeof a[k] === 'string' ? a[k].trim() : ''; });
+  return out;
+}
+
+let _analyzeInFlight = false;
 async function analyzeResponse(){
+  if (_analyzeInFlight) return; // ignore double-clicks while a request is running
   const text=document.getElementById('p-text').value.trim();
   const question=document.getElementById('p-question').value.trim();
   const btn=document.getElementById('analyze-btn');
+  const area=document.getElementById('results-area');
 
-  // Empty / near-empty response guard — score it as nothing directly,
-  // without even calling the API, instead of letting Claude default to a
-  // sympathetic middle score for a response with nothing to actually judge.
-  // This also covers a totally blank submission (previously just blocked by
-  // an alert() and discarded) — a blank attempt now honestly logs as a 1/10
-  // rather than silently vanishing.
+  // Too little to judge: explain what's needed instead of scoring it. This
+  // no longer counts a session, awards XP or extends the streak — those
+  // used to be farmable by clicking Analyze on an empty box.
   const substance = checkResponseSubstance(text);
   if (!substance.valid) {
-    S.sessions++;
-    const emptyAnalysis = {
-      clarity:1, confidence:1, persuasion:1, storytelling:1, conciseness:1,
-      composite: 1.0,
-      strengths: ['You showed up — that counts.'],
-      improvements: ['You need to actually respond to the prompt.', 'Aim for at least 30-50 words before submitting.'],
-      filler_feedback: 'No meaningful speech detected.',
-      weak_skill: 'All skills',
-      weak_skill_tip: 'Start by speaking at least 2-3 full sentences before submitting.',
-      rewrite: 'A strong response would address the question directly with a specific example or clear point of view.',
-      overall: 'No substantive response was given. Submit something real to get scored.'
-    };
-    const xpEarned = 5; // minimal XP for attempting
-    awardXP(xpEarned, '');
-    updateStreak(); updateChips(); updateConverScore(); saveUserData();
-    renderResults(emptyAnalysis, text);
-    showToast('', 'Too short to score properly. Try again with a real response.');
-    btn.disabled = false; btn.textContent = 'Analyze Response';
-    return; // stop here, don't call API
+    area.innerHTML = `<div class="ds-result-note" role="status">
+      <strong>Write a little more to get scored.</strong>
+      <p>Aim for two or three full sentences (around 30–50 words) that answer the question. Short or filler-only drafts don't give your coach enough to judge.</p>
+    </div>`;
+    document.getElementById('p-text').focus();
+    return;
   }
 
-  btn.disabled=true;btn.textContent='Analyzing…';
-  document.getElementById('results-area').innerHTML=`<div class="loading-dots"><span></span><span></span><span></span></div>`;
+  _analyzeInFlight = true;
+  btn.disabled=true;btn.textContent='Analyzing…';btn.setAttribute('aria-busy','true');
+  area.innerHTML=`<div class="ds-result-loading" role="status" aria-live="polite">
+    <div class="loading-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+    <p>${escHtml(S.coach)} is reading your response…</p>
+  </div>`;
   const c=COACHES[S.coach];
   const briefCtx=S.briefing?`User briefing: preparing for "${S.briefing.preparing}", role "${S.briefing.role}", improve "${S.briefing.improve}".`:'No briefing.';
   const settingsCtx=buildSystemPromptExtras();
@@ -8227,9 +8246,12 @@ CRITICAL: Never use asterisks for actions or stage directions. Never write thing
     let raw=await callAI([{role:'user',content:prompt}]);
     raw=raw.replace(/```json|```/g,'').trim();
     const m=raw.match(/\{[\s\S]*\}/);if(!m)throw new Error('No JSON');
-    const a=JSON.parse(m[0]);
+    const a=normalizeAnalysis(JSON.parse(m[0]));
+    // The minimum-engagement cap is about how much practice someone has
+    // done, so it uses the persisted session count — the old in-memory
+    // counter reset on every reload and re-capped returning users.
     practiceSessionCount++;
-    capMinExchanges(a, practiceSessionCount, ['clarity','confidence','persuasion','storytelling','conciseness','composite'], 'overall');
+    capMinExchanges(a, Math.max(practiceSessionCount, (S.sessions||0) + 1), ['clarity','confidence','persuasion','storytelling','conciseness','composite'], 'overall');
     S.sessions++;
     checkSessionMilestone();
     S.scores.clarity.push(a.clarity);S.scores.confidence.push(a.confidence);S.scores.persuasion.push(a.persuasion);
@@ -8238,11 +8260,11 @@ CRITICAL: Never use asterisks for actions or stage directions. Never write thing
     S.skills.clarity=lerp(S.skills.clarity,a.clarity*10,t);
     S.skills.confidence=lerp(S.skills.confidence,a.confidence*10,t);
     S.skills.persuasion=lerp(S.skills.persuasion,a.persuasion*10,t);
-    S.skills.storytelling=lerp(S.skills.storytelling,(a.storytelling||5)*10,t);
-    S.skills.conciseness=lerp(S.skills.conciseness,(a.conciseness||5)*10,t);
+    S.skills.storytelling=lerp(S.skills.storytelling,a.storytelling*10,t);
+    S.skills.conciseness=lerp(S.skills.conciseness,a.conciseness*10,t);
     updateStreak();
 
-    // Calculate and award XP
+    // Calculate and award XP — the same number is shown in the results.
     const xpEarned = calcSessionXP(a, wordCount, fillerData.count, S.sessions);
     awardXP(xpEarned, `· Composite: ${a.composite}/10`);
 
@@ -8250,11 +8272,92 @@ CRITICAL: Never use asterisks for actions or stage directions. Never write thing
     S.history.unshift(newSession);
     if(S.autosave !== false) saveSessionToCloud(newSession);
     saveUserData();
-    updateChips();updateConverScore();renderResults(a,text);
+    updateChips();updateConverScore();renderResults(a,text,xpEarned);
     if(fillerData.count>0){showToast('',`${fillerData.count} filler word${fillerData.count>1?'s':''} detected: ${fillerData.found.slice(0,3).join(', ')}`);}
     if(S.autoReport)setTimeout(()=>openReport(S.history[0]),600);
-  }catch(e){document.getElementById('results-area').innerHTML=`<div class="empty-state"><p style="color:var(--red)">Failed: ${e.message}</p></div>`;}
-  btn.disabled=false;btn.textContent='Analyze Response';
+  }catch(e){
+    console.error('Practice analysis failed:', e);
+    area.innerHTML=`<div class="ds-result-note ds-result-error" role="alert">
+      <strong>We couldn't analyze that response.</strong>
+      <p>${escHtml(friendlyAIError(e))} Your draft is still here, so nothing is lost.</p>
+      <button type="button" class="btn-ghost" onclick="analyzeResponse()">Try again</button>
+    </div>`;
+  } finally {
+    _analyzeInFlight = false;
+    btn.disabled=false;btn.textContent='Analyze Response';btn.removeAttribute('aria-busy');
+  }
+}
+
+// Plain-language explanation for a failed AI call.
+function friendlyAIError(e) {
+  const msg = String(e && e.message || '');
+  if (!navigator.onLine) return 'You appear to be offline.';
+  if (/429|going a little fast/i.test(msg)) return 'Too many requests in a short time — wait a few seconds.';
+  if (/413|too long/i.test(msg)) return 'The response is too long to analyze in one go — try trimming it.';
+  if (/JSON|format|scores/i.test(msg)) return 'The coach replied in an unexpected format.';
+  return 'The analysis service did not respond.';
+}
+
+function renderResults(a, text, xpEarned) {
+  const area = document.getElementById('results-area');
+  const tone = n => n >= 8 ? 'good' : n >= 5 ? 'mid' : 'low';
+  const skills = [
+    {label:'Clarity', score:a.clarity, weight:25},
+    {label:'Confidence', score:a.confidence, weight:20},
+    {label:'Persuasion', score:a.persuasion, weight:25},
+    {label:'Storytelling', score:a.storytelling, weight:15},
+    {label:'Conciseness', score:a.conciseness, weight:15},
+  ];
+  const lowest = skills.slice().sort((x, y) => x.score - y.score)[0];
+  const verdict = a.composite >= 8 ? 'Strong' : a.composite >= 6 ? 'Solid' : a.composite >= 4 ? 'Developing' : 'Needs work';
+  const list = (items, cls) => items.length ? `<ul class="ds-feedback-list ${cls}">${items.map(x => `<li>${escHtml(x)}</li>`).join('')}</ul>` : '';
+  area.innerHTML = `
+    <div class="ds-result">
+      <div class="ds-result-head">
+        <div class="ds-result-score ds-tone-${tone(a.composite)}">
+          <span class="ds-result-num score-num">${a.composite}</span><span class="ds-result-den">/10</span>
+        </div>
+        <div class="ds-result-summary">
+          <span class="ds-result-verdict">${verdict}</span>
+          <span class="ds-result-meta">${typeof xpEarned === 'number' ? `+${xpEarned} XP` : ''}${S.confidenceScore && a.scoring_confidence ? ` · Coach confidence ${a.scoring_confidence}/10` : ''}</span>
+        </div>
+      </div>
+
+      <div class="ds-skill-bars" role="list" aria-label="Skill scores out of 10">
+        ${skills.map(s => `
+          <div class="ds-skill" role="listitem" aria-label="${s.label}: ${s.score} out of 10">
+            <span class="ds-skill-label">${s.label}</span>
+            <span class="ds-skill-track" aria-hidden="true"><span class="ds-skill-fill ds-tone-${tone(s.score)}" style="width:${Math.max(4, s.score * 10)}%"></span></span>
+            <span class="ds-skill-num">${s.score}</span>
+          </div>`).join('')}
+      </div>
+
+      ${a.overall ? `<section class="ds-result-block ds-result-read">
+        <h4>${escHtml(S.coach)}'s read</h4>
+        <p>${escHtml(a.overall)}</p>
+      </section>` : ''}
+
+      ${(a.weak_skill || lowest) ? `<section class="ds-result-block ds-result-focus">
+        <h4>Focus next on ${escHtml(a.weak_skill || lowest.label)}</h4>
+        ${a.weak_skill_tip ? `<p>${escHtml(a.weak_skill_tip)}</p>` : ''}
+      </section>` : ''}
+
+      ${a.strengths.length ? `<section class="ds-result-block"><h4>What worked</h4>${list(a.strengths, 'is-good')}</section>` : ''}
+      ${a.improvements.length ? `<section class="ds-result-block"><h4>What to improve</h4>${list(a.improvements, 'is-improve')}</section>` : ''}
+
+      ${S.filler && a.filler_feedback ? `<section class="ds-result-block"><h4>Delivery</h4><p>${escHtml(a.filler_feedback)}</p></section>` : ''}
+
+      ${S.rewrite && a.rewrite ? `<details class="ds-result-block ds-result-rewrite" open>
+        <summary><h4>A stronger version, in ${escHtml(S.coach)}'s words</h4></summary>
+        <blockquote>${escHtml(a.rewrite)}</blockquote>
+        ${S.showDiff ? `<div class="ds-result-diff">${renderDiff(text,a.rewrite)}</div>` : ''}
+      </details>` : ''}
+
+      <div class="ds-result-actions">
+        <button type="button" class="btn-ghost" onclick="openReport(S.history[0])">Full session report</button>
+        <button type="button" class="btn-ghost" onclick="document.getElementById('p-text').focus()">Revise and resubmit</button>
+      </div>
+    </div>`;
 }
 
 function scoreClass(n){return n>=8?'good':n>=5?'mid':'low';}
@@ -8284,112 +8387,37 @@ function animateScoreReveal(container, selector) {
     requestAnimationFrame(tick);
   });
 }
-function renderResults(a, text) {
-  const xpEarned = calcSessionXP(a, text.trim().split(/\s+/).length, 0, S.sessions);
-  document.getElementById('results-area').innerHTML = `
-    <!-- Composite + XP header -->
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;padding:14px 18px;background:var(--s2);border:1px solid var(--border2);border-radius:12px">
-      <div>
-        <div style="font-size:10px;color:var(--muted);font-family:'DM Mono',monospace;text-transform:uppercase;letter-spacing:1px;margin-bottom:3px">Session Score</div>
-        <div style="font-family:'Space Grotesk',sans-serif;font-size:28px;font-weight:800;letter-spacing:-1px;color:${a.composite>=8?'var(--green)':a.composite>=6?'var(--accent3)':'var(--amber)'}">${a.composite}/10</div>
-      </div>
-      ${S.confidenceScore && a.scoring_confidence ? `
-      <div style="text-align:center">
-        <div style="font-size:10px;color:var(--muted);font-family:'DM Mono',monospace;text-transform:uppercase;letter-spacing:1px;margin-bottom:3px">AI Confidence</div>
-        <div style="font-family:'Space Grotesk',sans-serif;font-size:22px;font-weight:700;color:var(--muted2)">${a.scoring_confidence}/10</div>
-      </div>` : ''}
-      <div style="text-align:right">
-        <div style="font-size:10px;color:var(--muted);font-family:'DM Mono',monospace;text-transform:uppercase;letter-spacing:1px;margin-bottom:3px">XP Earned</div>
-        <div style="font-family:'Space Grotesk',sans-serif;font-size:22px;font-weight:700;color:var(--accent2)">+${xpEarned} XP</div>
-      </div>
-    </div>
-
-    <!-- 5 skill scores -->
-    <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:16px">
-      ${[
-        {label:'Clarity', score:a.clarity, weight:'25%'},
-        {label:'Confidence', score:a.confidence, weight:'20%'},
-        {label:'Persuasion', score:a.persuasion, weight:'25%'},
-        {label:'Storytelling',score:a.storytelling||0,weight:'15%'},
-        {label:'Conciseness', score:a.conciseness||0,weight:'15%'}
-      ].map(s => `
-        <div style="background:var(--s2);border:1px solid ${s.score>=8?'rgba(45,212,160,0.3)':s.score>=6?'var(--border)':'rgba(248,113,113,0.2)'};border-radius:10px;padding:12px 8px;text-align:center">
-          <div style="font-family:'Space Grotesk',sans-serif;font-size:22px;font-weight:800;color:${s.score>=8?'var(--green)':s.score>=6?'var(--text)':'var(--red)'};letter-spacing:-0.5px">${s.score}</div>
-          <div style="font-size:9.5px;color:var(--muted2);font-family:'DM Mono',monospace;margin-top:2px">${s.label}</div>
-          <div style="font-size:8.5px;color:var(--muted);font-family:'DM Mono',monospace;margin-top:1px;opacity:0.6">×${s.weight}</div>
-        </div>
-      `).join('')}
-    </div>
-
-    <!-- Overall assessment -->
-    ${a.overall ? `
-    <div style="background:var(--s1);border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:10px;padding:14px 16px;margin-bottom:12px">
-      <div style="font-size:10px;color:var(--accent);font-family:'DM Mono',monospace;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px">${S.coach}'s Read</div>
-      <p style="font-size:13.5px;color:var(--text);line-height:1.7;margin:0">${a.overall}</p>
-    </div>
-    ` : ''}
-
-    <!-- Strengths -->
-    <div style="margin-bottom:12px">
-      <div style="font-size:10px;color:var(--green);font-family:'DM Mono',monospace;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px">What Worked</div>
-      ${a.strengths.map(s=>`<div style="display:flex;gap:8px;margin-bottom:6px;font-size:13px;color:var(--text);line-height:1.6"><span style="color:var(--green);flex-shrink:0;margin-top:1px">✓</span><span>${s}</span></div>`).join('')}
-    </div>
-
-    <!-- Improvements -->
-    <div style="margin-bottom:12px">
-      <div style="font-size:10px;color:var(--red);font-family:'DM Mono',monospace;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px">To Improve</div>
-      ${a.improvements.map((s,i)=>`<div style="display:flex;gap:8px;margin-bottom:6px;font-size:13px;color:var(--text);line-height:1.6"><span style="color:var(--red);flex-shrink:0;margin-top:1px;font-weight:700">${i+1}.</span><span>${s}</span></div>`).join('')}
-    </div>
-
-    <!-- Weak skill focus -->
-    ${a.weak_skill ? `
-    <div style="background:rgba(248,113,113,0.06);border:1px solid rgba(248,113,113,0.2);border-radius:10px;padding:12px 16px;margin-bottom:12px">
-      <div style="font-size:10px;color:var(--red);font-family:'DM Mono',monospace;text-transform:uppercase;letter-spacing:1px;margin-bottom:5px">Focus Area: ${a.weak_skill}</div>
-      <p style="font-size:13px;color:var(--text);margin:0;line-height:1.65">${a.weak_skill_tip}</p>
-    </div>
-    ` : ''}
-
-    <!-- Delivery -->
-    ${S.filler && a.filler_feedback ? `
-    <div style="background:var(--s2);border:1px solid var(--border);border-radius:10px;padding:12px 16px;margin-bottom:12px">
-      <div style="font-size:10px;color:var(--muted2);font-family:'DM Mono',monospace;text-transform:uppercase;letter-spacing:1px;margin-bottom:5px">Delivery</div>
-      <p style="font-size:13px;color:var(--muted2);margin:0;line-height:1.65">${a.filler_feedback}</p>
-    </div>
-    ` : ''}
-
-    <!-- Rewrite -->
-    ${S.rewrite && a.rewrite ? `
-    <div style="margin-bottom:12px">
-      <div style="font-size:10px;color:var(--accent3);font-family:'DM Mono',monospace;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px">${S.coach}'s Version — How It Could Sound</div>
-      <div style="background:linear-gradient(135deg,rgba(var(--accent-rgb),0.08),rgba(56,189,248,0.04));border:1px solid var(--border3);border-radius:12px;padding:16px;font-size:13.5px;color:var(--text);line-height:1.75;font-style:italic">${a.rewrite}</div>
-    </div>
-    ${S.showDiff ? `<div style="margin-top:8px">${renderDiff(text,a.rewrite)}</div>` : ''}
-    ` : ''}
-
-    <button onclick="openReport(S.history[0])" style="width:100%;padding:11px;background:transparent;border:1px solid var(--border2);border-radius:10px;color:var(--muted2);cursor:pointer;font-size:13px;margin-top:4px;transition:all 0.2s" onmouseover="this.style.borderColor='var(--border3)';this.style.color='var(--accent3)'" onmouseout="this.style.borderColor='var(--border2)';this.style.color='var(--muted2)'">Full Session Report</button>
-  `;
-}
-
 // ── Report Modal ──────────────────────────────────────────────────────────────
 function openReport(h){
-  if(!h)return;const a=h.analysis;
-  document.getElementById('rm-title').textContent=h.scenario+' Session Report';
-  document.getElementById('rm-meta').textContent=`${h.coach} · ${h.time.toLocaleString([])}${h.question?' · "'+h.question.slice(0,50)+'"':''}`;
-  const g=scoreGrade(calcConverScore());
-  document.getElementById('rm-overall').innerHTML=`<div class="rm-overall-label">Overall Assessment</div><div class="rm-overall-text">${a.overall||'No overall assessment.'}</div>`;
-  document.getElementById('rm-scores').innerHTML=`
-    <div class="rm-score-box"><div class="rm-score-num ${scoreClass(a.clarity)}" style="font-size:32px;font-weight:800;letter-spacing:-1px">${a.clarity}</div><div class="rm-score-lbl">Clarity</div></div>
-    <div class="rm-score-box"><div class="rm-score-num ${scoreClass(a.confidence)}" style="font-size:32px;font-weight:800;letter-spacing:-1px">${a.confidence}</div><div class="rm-score-lbl">Confidence</div></div>
-    <div class="rm-score-box"><div class="rm-score-num ${scoreClass(a.persuasion)}" style="font-size:32px;font-weight:800;letter-spacing:-1px">${a.persuasion}</div><div class="rm-score-lbl">Persuasion</div></div>`;
-  document.getElementById('rm-strengths').innerHTML=a.strengths.map(s=>`<div class="bullet" style="font-size:13.5px"><span>${s}</span></div>`).join('');
-  document.getElementById('rm-improvements').innerHTML=a.improvements.map(s=>`<div class="bullet" style="font-size:13.5px"><span>${s}</span></div>`).join('');
-  document.getElementById('rm-rewrite').textContent=a.rewrite;
+  if(!h||!h.analysis)return;const a=h.analysis;
+  document.getElementById('rm-title').textContent=(h.scenario||'Practice')+' session report';
+  // h.time is a Date in memory but an ISO string once it has round-tripped
+  // through the cloud, so normalize before formatting.
+  const when = h.time ? new Date(h.time) : null;
+  const whenText = when && !isNaN(when) ? when.toLocaleString([], {dateStyle:'medium', timeStyle:'short'}) : '';
+  document.getElementById('rm-meta').textContent=[h.coach, whenText, h.question ? '“'+h.question.slice(0,60)+(h.question.length>60?'…':'')+'”' : ''].filter(Boolean).join(' · ');
+  document.getElementById('rm-overall').innerHTML=`<div class="rm-overall-label">Overall assessment</div><div class="rm-overall-text">${escHtml(a.overall||a.verdict||'No overall assessment.')}</div>`;
+  const box=(label,v)=>{const n=Number(v);const ok=Number.isFinite(n);return `<div class="rm-score-box"><div class="rm-score-num ${ok?scoreClass(n):''}">${ok?n:'–'}</div><div class="rm-score-lbl">${label}</div></div>`;};
+  document.getElementById('rm-scores').innerHTML=box('Clarity',a.clarity)+box('Confidence',a.confidence)+box('Persuasion',a.persuasion);
+  const bullets=list=>asList(list).map(s=>`<div class="bullet"><span>${escHtml(s)}</span></div>`).join('')||'<div class="bullet"><span>None recorded for this session.</span></div>';
+  document.getElementById('rm-strengths').innerHTML=bullets(a.strengths);
+  document.getElementById('rm-improvements').innerHTML=bullets(a.improvements);
+  document.getElementById('rm-rewrite').textContent=a.rewrite||'';
   const rwSection = document.getElementById('rm-rewrite-section');
-  if(rwSection) rwSection.style.display = a.rewrite && a.rewrite.trim() ? 'block' : 'none';
-  document.getElementById('report-modal').classList.remove('hidden');
+  if(rwSection) rwSection.style.display = a.rewrite && String(a.rewrite).trim() ? 'block' : 'none';
+  const modal=document.getElementById('report-modal');
+  _reportReturnFocus=document.activeElement;
+  modal.classList.remove('hidden');
+  modal.setAttribute('role','dialog');modal.setAttribute('aria-modal','true');modal.setAttribute('aria-labelledby','rm-title');
+  const closeBtn=modal.querySelector('.rm-close,[onclick*="closeReport"]');
+  if(closeBtn) setTimeout(()=>closeBtn.focus(),0);
   animateScoreReveal(document.getElementById('rm-scores'));
 }
-function closeReport(){document.getElementById('report-modal').classList.add('hidden');}
+let _reportReturnFocus=null;
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){const m=document.getElementById('report-modal');if(m&&!m.classList.contains('hidden'))closeReport();}
+});
+function closeReport(){document.getElementById('report-modal').classList.add('hidden');if(_reportReturnFocus&&_reportReturnFocus.focus){_reportReturnFocus.focus();_reportReturnFocus=null;}}
 function printReport(){window.print();}
 
 // ── Companion ─────────────────────────────────────────────────────────────────
@@ -9089,31 +9117,70 @@ function renderInsights() {
 }
 
 // ── History ───────────────────────────────────────────────────────────────────
+// Shared empty state: one calm pattern for every "nothing here yet" view.
+function dsEmptyState(title, body, actionLabel, action) {
+  return `<div class="ds-empty">
+    <div class="ds-empty-mark" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10v4m4-7v10m5-14v18m5-14v10m4-7v4"/></svg></div>
+    <h3>${escHtml(title)}</h3>
+    <p>${escHtml(body)}</p>
+    ${actionLabel ? `<button type="button" class="btn-primary" onclick="${action}">${escHtml(actionLabel)}</button>` : ''}
+  </div>`;
+}
+
 function renderHistory(){
   const el=document.getElementById('history-list');
-  if(!S.history.length){el.innerHTML=`
-    <div style="text-align:center;padding:80px 40px">
-      <div style="font-size:52px;margin-bottom:16px;opacity:0.4"></div>
-      <div style="font-family:'Italiana',serif;font-size:28px;color:var(--text);margin-bottom:8px">No sessions yet.</div>
-      <p style="font-size:14px;color:var(--muted2);margin-bottom:24px;max-width:320px;margin-left:auto;margin-right:auto">
-        Your session history will appear here after your first practice. Each session is saved with full analysis you can revisit.
-      </p>
-      <button class="btn-primary" onclick="navTo('practice')" style="max-width:220px">Start First Session →</button>
-    </div>
-  `;return;}
-  el.innerHTML=S.history.map((h,i)=>`<div class="history-item" style="animation-delay:${Math.min(i,10)*35}ms" onclick='openReport(${JSON.stringify(h).replace(/'/g,"&#39;")})'>
-    <div style="flex:1;min-width:0">
-      <div style="font-size:13px;font-weight:600;margin-bottom:4px;display:flex;align-items:center;gap:8px">${h.scenario}<span style="font-size:10px;color:var(--muted);font-family:'DM Mono',monospace">· ${h.coach}</span>${h.question?`<span style="font-size:10.5px;color:var(--muted2)">· "${h.question.slice(0,35)}${h.question.length>35?'…':''}"</span>`:''}</div>
-      <div style="font-size:12.5px;color:var(--muted2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${h.text.slice(0,110)}${h.text.length>110?'…':''}</div>
-      <div class="h-scores"><span class="ms ms-c">C: ${h.analysis.clarity}</span><span class="ms ms-co">Co: ${h.analysis.confidence}</span><span class="ms ms-p">P: ${h.analysis.persuasion}</span><span class="ms" style="background:rgba(79,195,247,0.06);color:var(--muted2)">Avg: ${((h.analysis.clarity+h.analysis.confidence+h.analysis.persuasion)/3).toFixed(1)}</span></div>
-    </div>
-    <div style="font-size:10.5px;color:var(--muted);font-family:'DM Mono',monospace;white-space:nowrap;flex-shrink:0;text-align:right">${h.time.toLocaleDateString([],{month:'short',day:'numeric',year:'numeric'})}<br>${h.time.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</div>
-  </div>`).join('');
+  if(!S.history.length){
+    el.innerHTML=dsEmptyState('No sessions yet', 'Each practice session is saved here with its full analysis, so you can revisit what your coach said.', 'Start your first session', "navTo('practice')");
+    return;
+  }
+  const fmt=(t,opts)=>{const d=t?new Date(t):null;return d&&!isNaN(d)?d.toLocaleString([],opts):'';};
+  const num=v=>{const n=Number(v);return Number.isFinite(n)?n:null;};
+  // Each row is a real button (keyboard + screen reader reachable). It
+  // opens the report by index — the old version serialized the whole
+  // session into an inline onclick, which let typed text break out into JS.
+  el.innerHTML=S.history.map((h,i)=>{
+    const a=h.analysis||{};
+    const c=num(a.clarity),co=num(a.confidence),p=num(a.persuasion);
+    const parts=[c,co,p].filter(v=>v!==null);
+    const avg=num(a.composite)??(parts.length?Math.round(parts.reduce((x,y)=>x+y,0)/parts.length*10)/10:null);
+    const text=String(h.text||'');
+    const q=String(h.question||'');
+    return `<button type="button" class="history-item" onclick="openReport(S.history[${i}])">
+      <span class="h-main">
+        <span class="h-title">${escHtml(h.scenario||'Session')}<span class="h-coach">${escHtml(h.coach||'')}</span></span>
+        ${q?`<span class="h-question">“${escHtml(q.slice(0,80))}${q.length>80?'…':''}”</span>`:''}
+        ${text?`<span class="h-excerpt">${escHtml(text.slice(0,140))}${text.length>140?'…':''}</span>`:''}
+        <span class="h-scores">
+          ${c!==null?`<span class="ms">Clarity ${c}</span>`:''}${co!==null?`<span class="ms">Confidence ${co}</span>`:''}${p!==null?`<span class="ms">Persuasion ${p}</span>`:''}
+        </span>
+      </span>
+      <span class="h-side">
+        ${avg!==null?`<span class="h-score ds-tone-${avg>=8?'good':avg>=5?'mid':'low'}">${avg}</span>`:''}
+        <span class="h-date">${escHtml(fmt(h.time,{month:'short',day:'numeric'}))}<br>${escHtml(fmt(h.time,{hour:'numeric',minute:'2-digit'}))}</span>
+      </span>
+    </button>`;
+  }).join('');
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
-function clearHistory(){if(!confirm('Clear all history?'))return;S.history=[];S.sessions=0;S.scores={clarity:[],confidence:[],persuasion:[]};S.skills={clarity:0,confidence:0,persuasion:0,storytelling:0,conciseness:0};S.streak=0;updateChips();renderHistory();saveUserData(true);}
-function escHtml(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+async function clearHistory(){
+  if(!confirm('Clear all session history? This also resets your session count, scores and streak, and cannot be undone.'))return;
+  // Delete the stored sessions first: otherwise the next load restores them
+  // (and the session count) from the server.
+  if (authToken) {
+    try {
+      const res = await fetch('/api/user/sessions', { method:'DELETE', headers:{'Authorization':'Bearer '+authToken} });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+    } catch (e) {
+      showToast('', 'Could not clear your history right now. Check your connection and try again.');
+      return;
+    }
+  }
+  S.history=[];S.sessions=0;S.scores={clarity:[],confidence:[],persuasion:[]};S.skills={clarity:0,confidence:0,persuasion:0,storytelling:0,conciseness:0};S.streak=0;
+  updateChips();renderHistory();saveUserData(true);
+  showToast('', 'History cleared.');
+}
+function escHtml(s){return (s==null?'':String(s)).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
 // Sound Effects setting — "UI sounds for toasts and completions" was saved
 // but the app had no sound system at all to gate. A short synthesized chime
 // (Web Audio API — no asset file needed) plays on every toast, muted when off.
@@ -9133,7 +9200,18 @@ function playSFX(){
     osc.start(); osc.stop(ctx.currentTime + 0.2);
   } catch(e) {}
 }
-function showToast(icon,msg){const t=document.getElementById('toast');document.getElementById('toast-icon').textContent=icon;document.getElementById('toast-msg').textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2800);playSFX();}
+let _toastTimer = null;
+function showToast(icon,msg){
+  const t=document.getElementById('toast');
+  document.getElementById('toast-icon').textContent=icon;
+  document.getElementById('toast-msg').textContent=msg;
+  t.classList.add('show');
+  // Restart the hide timer so a newer toast isn't cut short by an older one's.
+  clearTimeout(_toastTimer);
+  // Longer messages get proportionally more reading time.
+  _toastTimer=setTimeout(()=>t.classList.remove('show'), Math.min(7000, 2800 + String(msg||'').length * 25));
+  playSFX();
+}
 
 
 // ── FILLER WORD DETECTOR ──────────────────────────────────────────────────────
