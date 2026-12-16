@@ -282,7 +282,21 @@
       return;
     }
     const atRoot = PRIMARY_PAGES.has(current.page);
+    // Mid-flow on a primary page (a running Cold Open, an open warmup
+    // question, a live voice turn) the page itself shows Back as the way out
+    // of the flow. Leave that button alone instead of hiding it.
+    if (atRoot && midFlow(current.page)) return;
     window.showBackBtn(!atRoot, previousLabel());
+  }
+  function midFlow(page) {
+    try {
+      // These are top-level `let` bindings of the app's inline script, so
+      // they are reachable by name but not as window properties.
+      if (page === 'coldopen') return typeof coState !== 'undefined' && !!coState.running;
+      if (page === 'warmup') return typeof wuCurrentQuestion !== 'undefined' && !!wuCurrentQuestion;
+      if (page === 'voice') return typeof voiceState !== 'undefined' && voiceState !== 'idle';
+    } catch (e) { /* binding not initialised yet */ }
+    return false;
   }
   function commit(before, after, reverse = false) {
     if (same(before, after)) { syncBack(); return; }
@@ -583,18 +597,22 @@
   })).observe(document.body, {childList:true, subtree:true, attributes:true, attributeFilter:['class']});
 
   const categories = [...document.querySelectorAll('.scenario-cat-btn')];
+  // The cards are native buttons with role="radio"; selectColdOpenCategory
+  // marks the choice with the active class. Keep aria-checked in step with it
+  // and never re-label them as toggle buttons.
   function syncCategory(card) {
-    // selectColdOpenCategory already sets this exact selection indicator.
-    card.setAttribute('aria-pressed', String(card.style.borderWidth === '2px'));
+    card.removeAttribute('aria-pressed');
+    card.setAttribute('aria-checked', String(card.classList.contains('active')));
   }
   const observer = new MutationObserver(records => records.forEach(record => syncCategory(record.target)));
   categories.forEach(card => {
-    card.setAttribute('role', 'button');
-    card.tabIndex = 0;
+    if (!card.hasAttribute('role')) card.setAttribute('role', 'radio');
     syncCategory(card);
-    observer.observe(card, {attributes:true, attributeFilter:['style']});
+    observer.observe(card, {attributes:true, attributeFilter:['class']});
+    if (card.tagName === 'BUTTON') return; // native buttons already handle Enter and Space
+    card.tabIndex = 0;
     card.addEventListener('keydown', event => {
-      if (event.key !== 'Enter' && event.key !== ' ') return;
+      if (event.defaultPrevented || (event.key !== 'Enter' && event.key !== ' ')) return;
       event.preventDefault();
       card.click();
     });

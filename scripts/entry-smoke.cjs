@@ -14,7 +14,7 @@ async function check(url, options = {}) {
   const location = new URL(url, 'https://conver.test');
   location.replace = target => calls.push(['redirect', target]);
   const context = {
-    URLSearchParams, window: {location}, authToken: null, currentUser: null,
+    URLSearchParams, window: {location, ...(options.native ? {Capacitor: {}} : {})}, authToken: null, currentUser: null,
     checkEmailVerification: async () => !!options.verified,
     localStorage: {getItem: () => options.token || null, removeItem: () => {}},
     setAuthToken(token) { context.authToken = token; },
@@ -37,6 +37,10 @@ async function check(url, options = {}) {
   for (const url of ['/', '/app', '/index.html', '/app?auth=unknown']) {
     assert.deepEqual(await check(url), [['redirect', '/landing.html']]);
   }
+  // Inside the iOS shell a signed-out start shows sign-in instead of the web
+  // marketing page, which cannot hide the native splash screen.
+  assert.deepEqual(await check('/app', {native: true}), [['auth'], ['view', 'signin']]);
+  assert.deepEqual(await check('/app?auth=signup', {native: true}), [['auth'], ['view', 'signup']]);
   for (const view of ['signin', 'signup']) {
     assert.deepEqual(await check('/app?auth=' + view), [['auth'], ['view', view]]);
   }

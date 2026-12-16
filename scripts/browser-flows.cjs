@@ -157,6 +157,13 @@ const ANSWER = 'I led the migration of our billing platform to a new provider, w
       await page.click('#back-btn');
       await page.waitForTimeout(300);
       assert.equal(await page.evaluate(() => document.querySelector('.page.active').id), 'page-practice');
+      // Mid-flow on a primary page, Back is the way out and must survive navigation.
+      await page.evaluate(() => { navTo('coldopen'); coState.running = true; navTo('home'); navTo('coldopen'); });
+      assert.match(await back() || '', /Cold Open/, 'running Cold Open keeps its Back button after navigating away and back');
+      await page.evaluate(() => { coState.running = false; navTo('warmup'); wuCurrentQuestion = { q: 'x' }; navTo('warmup'); });
+      assert.match(await back() || '', /Warmup/, 'an open warmup question keeps Back');
+      await page.evaluate(() => { wuCurrentQuestion = null; navTo('warmup'); });
+      assert.equal(await back(), null, 'warmup with no question has no Back');
       assert.deepEqual(realErrors(errors), []);
       await context.close();
     });
@@ -169,6 +176,18 @@ const ANSWER = 'I led the migration of our billing platform to a new provider, w
       await page.focus('#scenario-cards .sc-card[data-scenario="Pitch"]');
       await page.keyboard.press('Enter');
       assert.deepEqual(await page.evaluate(() => [S.scenario, document.querySelector('#scenario-cards .sc-card[data-scenario="Pitch"]').getAttribute('aria-checked'), document.querySelectorAll('#scenario-cards .sc-card[aria-checked="true"]').length]), ['Pitch', 'true', 1]);
+      await context.close();
+    });
+
+    await check('cold open: situation cards are radios whose checked state follows the selection', async () => {
+      const { page, context } = await newPage(browser);
+      await enterAsGuest(page);
+      await page.evaluate(() => navTo('coldopen'));
+      await page.click('.scenario-cat-btn[data-cat="sales"]');
+      await page.waitForTimeout(50);
+      const r = await page.$$eval('.scenario-cat-btn', cards => cards.map(c => [c.dataset.cat, c.getAttribute('role'), c.getAttribute('aria-checked'), c.hasAttribute('aria-pressed')]));
+      assert.ok(r.every(([, role, , pressed]) => role === 'radio' && !pressed), 'radio role kept, no toggle-button state');
+      assert.deepEqual(r.filter(([, , checked]) => checked === 'true').map(([cat]) => cat), ['sales']);
       await context.close();
     });
 
@@ -233,7 +252,7 @@ const ANSWER = 'I led the migration of our billing platform to a new provider, w
       const r = await page.evaluate(() => {
         const capped = capMinExchanges(normalizeScores({ clarity: '9', persuasion: '8', confidence: 'n/a' }, ['clarity','persuasion','confidence']), 1, ['clarity','persuasion','confidence']);
         let threw = false; try { normalizeScores({ clarity: 'x' }, ['clarity']); } catch { threw = true; }
-        const a = normalizeAnalysis({ clarity: '7', confidence: 6, persuasion: 8, strengths: [], improvements: [] });
+        const a = normalizeAnalysis({ clarity: '7', confidence: 6, persuasion: 8, composite: null, strengths: [], improvements: [] });
         const before = S.skills.storytelling;
         recordSkillScores(a);
         return { capped, threw, a: [a.storytelling, a.conciseness, a.clarity, a.composite], storyUnchanged: S.skills.storytelling === before };
@@ -244,6 +263,30 @@ const ANSWER = 'I led the migration of our billing platform to a new provider, w
       assert.deepEqual(r.a.slice(0, 3), [undefined, undefined, 7]);
       assert.equal(r.a[3], 7.1, 'composite re-weighted over the three scored skills');
       assert.equal(r.storyUnchanged, true, 'unscored skill meters do not move');
+      await context.close();
+    });
+
+    await check('audio: a newer spoken question replaces one still loading', async () => {
+      const { page, context } = await newPage(browser);
+      await enterAsGuest(page);
+      let n = 0;
+      await page.route('**/api/speak', async route => {
+        const delay = n++ === 0 ? 600 : 50; // the first request answers last
+        await new Promise(r => setTimeout(r, delay));
+        await route.fulfill({ status: 200, contentType: 'audio/mpeg', body: Buffer.from('stub') });
+      });
+      const made = await page.evaluate(async () => {
+        const urls = []; const Real = window.Audio;
+        window.Audio = function (src) { urls.push(src); const a = new Real(src); a.play = () => new Promise(() => {}); return a; };
+        let fallback = 0; const realFallback = window.fallbackSpeak; window.fallbackSpeak = () => { fallback++; };
+        const first = speakText('First question'); const second = speakText('Second question');
+        await Promise.all([first, second]);
+        window.Audio = Real; window.fallbackSpeak = realFallback;
+        return { audios: urls.length, fallback };
+      });
+      assert.equal(n, 2, 'both requests were sent');
+      assert.equal(made.audios, 1, 'only the newest question is played');
+      assert.equal(made.fallback, 0, 'the superseded request does not fall back to browser speech');
       await context.close();
     });
 

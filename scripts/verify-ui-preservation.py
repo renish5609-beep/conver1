@@ -60,8 +60,16 @@ for file in ['public/index.html','public/contact.html','public/privacy.html','pu
     count+=6
 if True:
     # The reviewed auth entry block (intro redirect) must still be present once.
+    # Updated intentionally: inside the iOS shell (window.Capacitor) a signed-out
+    # start shows sign-in instead of redirecting, because landing.html never hides
+    # the native splash (launchAutoHide is off). Web behaviour is unchanged and is
+    # exercised by scripts/entry-smoke.cjs.
     entry_block = """    const studioAuthView = new URLSearchParams(window.location.search).get('auth');
-    if (!['signin', 'signup'].includes(studioAuthView)) {
+    // The iOS shell (window.Capacitor) opens /app directly. The marketing page
+    // never hides the native splash (launchAutoHide is off), so sending a
+    // signed-out app user there would leave them on the splash. Sign in here.
+    const inNativeShell = !!window.Capacitor;
+    if (!['signin', 'signup'].includes(studioAuthView) && !inNativeShell) {
       window.location.replace('/landing.html');
       return;
     }"""

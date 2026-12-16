@@ -6888,7 +6888,8 @@ function downloadRecording() {
   a.href = url;
   a.download = `Conver-${mode}-${date}.${isMp4 ? 'mp4' : 'webm'}`;
   a.click();
-  URL.revokeObjectURL(url);
+  // Revoking in the same task can cancel the download in Safari and Firefox.
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
   showToast('⬇', isMp4 ? 'Recording downloaded!' : 'Recording downloaded! Open in Chrome, Firefox, or VLC.');
 }
 
@@ -8187,6 +8188,8 @@ async function callAI(messages,system,maxTokens){
 // list fields can be missing or a single string. Run BEFORE any state change
 // so a malformed reply can never count a session and then fail to render.
 function clampScore(v, fallback) {
+  // Number(null) and Number('') are 0, which would read as a real zero score.
+  if (v === null || v === undefined || (typeof v === 'string' && !v.trim())) return fallback;
   const n = Number(v);
   if (!Number.isFinite(n)) return fallback;
   return Math.round(Math.min(10, Math.max(0, n)) * 10) / 10;
@@ -8722,7 +8725,17 @@ function addVoiceLog(who,text,type){
   log.appendChild(item);log.scrollTop=log.scrollHeight;
 }
 
+// Only the latest question is spoken: a newer call stops the previous audio
+// and makes any request still in flight drop its result.
+let _speakSeq = 0, _speakAudio = null;
+function stopSpokenText(){
+  _speakSeq++;
+  if(_speakAudio){ try{ _speakAudio.pause(); }catch(e){} _speakAudio = null; }
+  if(window.speechSynthesis) window.speechSynthesis.cancel();
+}
 async function speakText(text){
+  stopSpokenText();
+  const seq = _speakSeq;
   setVoiceState('speaking');
   // Animate mouth while loading
   const mouthInterval=setInterval(()=>{mouthOpen=0.2+Math.random()*0.6;setTimeout(()=>mouthOpen=0,100);},180);
@@ -8732,6 +8745,7 @@ async function speakText(text){
       headers:{'Content-Type':'application/json'},
       body:JSON.stringify({text,coach:currentVoiceCoach,speed:S.voiceSpeed||'normal'})
     });
+    if(seq!==_speakSeq){ clearInterval(mouthInterval); return; }
     if(!res.ok){
       // Fallback to browser TTS if ElevenLabs fails
       clearInterval(mouthInterval);
@@ -8739,17 +8753,22 @@ async function speakText(text){
       return;
     }
     const blob=await res.blob();
+    if(seq!==_speakSeq){ clearInterval(mouthInterval); return; }
     const url=URL.createObjectURL(blob);
     const audio=new Audio(url);
+    _speakAudio=audio;
     audio.onended=()=>{
       clearInterval(mouthInterval);
       mouthOpen=0;
       setVoiceState('idle');
       URL.revokeObjectURL(url);
+      if(_speakAudio===audio) _speakAudio=null;
     };
     audio.onerror=()=>{
       clearInterval(mouthInterval);
       setVoiceState('idle');
+      URL.revokeObjectURL(url);
+      if(_speakAudio===audio) _speakAudio=null;
     };
     // Animate mouth in sync with audio
     audio.ontimeupdate=()=>{mouthOpen=0.2+Math.random()*0.5;setTimeout(()=>mouthOpen=Math.random()*0.2,90);};
@@ -8757,9 +8776,10 @@ async function speakText(text){
     const _safetyT = setTimeout(()=>{clearInterval(mouthInterval);mouthOpen=0;setVoiceState('idle');},45000);
     const _origEnd = audio.onended;
     audio.onended = ()=>{ clearTimeout(_safetyT); if(_origEnd) _origEnd(); };
-    audio.play();
+    audio.play().catch(()=>{ clearTimeout(_safetyT); if(audio.onerror) audio.onerror(); });
   }catch(e){
     clearInterval(mouthInterval);
+    if(seq!==_speakSeq) return;
     console.error('ElevenLabs speak error:',e);
     fallbackSpeak(text);
   }
@@ -10489,7 +10509,7 @@ function exportUserData() {
   a.href = url;
   a.download = `conver-data-${new Date().toISOString().slice(0,10)}.json`;
   a.click();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
   showToast('⬇', 'Data exported successfully');
 }
 
@@ -11859,12 +11879,16 @@ async function initAuth() {
     // Studio entry: show the intro unless a visitor explicitly chose authentication.
     // Session restoration and email-verification handling above remain unchanged.
     const studioAuthView = new URLSearchParams(window.location.search).get('auth');
-    if (!['signin', 'signup'].includes(studioAuthView)) {
+    // The iOS shell (window.Capacitor) opens /app directly. The marketing page
+    // never hides the native splash (launchAutoHide is off), so sending a
+    // signed-out app user there would leave them on the splash. Sign in here.
+    const inNativeShell = !!window.Capacitor;
+    if (!['signin', 'signup'].includes(studioAuthView) && !inNativeShell) {
       window.location.replace('/landing.html');
       return;
     }
     showAuthScreen();
-    showView(studioAuthView);
+    showView(studioAuthView === 'signup' ? 'signup' : 'signin');
   }
 }
 
