@@ -6352,8 +6352,16 @@ async function startRealTimeSession() {
     await RealTimeAnalyzer.startCamera();
     RealTimeAnalyzer.startRecording();
   } catch(e) {
+    // Release whatever did start (camera, mic, face mesh) — otherwise a
+    // failure after getUserMedia left the camera light on with no session.
+    try { RealTimeAnalyzer.stop(); } catch(_) {}
     btn.disabled = false; btn.textContent = 'Start Camera & Begin';
-    showToast('✕', 'Camera error: ' + e.message + '. Make sure Chrome has camera permission.');
+    const denied = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
+    const missing = e && (e.name === 'NotFoundError' || e.name === 'OverconstrainedError');
+    showToast('', denied
+      ? 'Camera access is blocked. Allow camera and microphone for this site in your browser settings, then try again.'
+      : missing ? 'No suitable camera was found. Connect a camera and try again.'
+      : 'The camera could not start: ' + (e && e.message || 'unknown error') + '.');
     return;
   }
 
@@ -6826,9 +6834,9 @@ CRITICAL: Never use asterisks for actions or stage directions.`
     ${verbalScores ? `
     <div style="background:var(--s1);border:1px solid var(--border);border-radius:12px;padding:18px;margin-bottom:14px">
       <div style="font-size:10px;color:var(--muted2);font-family:'DM Mono',monospace;text-transform:uppercase;letter-spacing:1px;margin-bottom:10px">Verbal Strengths</div>
-      ${verbalScores.strengths.map(s=>`<div style="font-size:13px;color:var(--text);margin-bottom:5px">✓ ${s}</div>`).join('')}
+      ${asList(verbalScores.strengths).map(s=>`<div style="font-size:13px;color:var(--text);margin-bottom:5px">✓ ${escHtml(s)}</div>`).join('')}
       <div style="font-size:10px;color:var(--muted2);font-family:'DM Mono',monospace;text-transform:uppercase;letter-spacing:1px;margin:12px 0 8px">To Improve</div>
-      ${verbalScores.improvements.map(s=>`<div style="font-size:13px;color:var(--text);margin-bottom:5px">→ ${s}</div>`).join('')}
+      ${asList(verbalScores.improvements).map(s=>`<div style="font-size:13px;color:var(--text);margin-bottom:5px">→ ${escHtml(s)}</div>`).join('')}
     </div>
     ` : ''}
 
@@ -7009,12 +7017,17 @@ class SpeechEngineSession {
     this.onError = onError || console.error;
     this.conv = null;
     this.active = false;
+    this.cancelled = false;
   }
 
   async start() {
     // Triggers the iOS mic permission prompt if not yet granted, same as
-    // every other voice mode in this app.
-    await navigator.mediaDevices.getUserMedia({ audio: true });
+    // every other voice mode in this app. The probe stream is released
+    // immediately — the conversation SDK opens its own — otherwise the
+    // browser's recording indicator stayed on after every session.
+    const probe = await navigator.mediaDevices.getUserMedia({ audio: true });
+    probe.getTracks().forEach(t => t.stop());
+    if (this.cancelled) return;
 
     // Guest mode never has an authToken — /api/speech-engine-token requires
     // one (401s without it), so guests hit the dedicated no-auth endpoint
@@ -7034,6 +7047,7 @@ class SpeechEngineSession {
       throw new Error(e.error || 'Failed to start speech session');
     }
     const { token } = await res.json();
+    if (this.cancelled) return;
 
     const ElevenLabs = window.ElevenLabsClient;
     if (!ElevenLabs || !ElevenLabs.Conversation) {
@@ -7049,10 +7063,16 @@ class SpeechEngineSession {
       onModeChange: ({ mode }) => this.onStatus(mode), // 'speaking' or 'listening'
       onError: (message) => this.onError(new Error(message)),
     });
+    // End was pressed while the connection was being set up: tear down the
+    // conversation that just started instead of leaving it running unseen.
+    if (this.cancelled) { const c = this.conv; this.conv = null; await c?.endSession().catch(() => {}); }
   }
 
   async stop() {
-    if (this.conv) { await this.conv.endSession(); this.conv = null; }
+    this.cancelled = true;
+    const conv = this.conv;
+    this.conv = null;
+    if (conv) { try { await conv.endSession(); } catch (e) { console.warn('endSession failed:', e); } }
     this.active = false;
     this.onStatus('disconnected');
   }
@@ -8089,15 +8109,25 @@ function selectProfile(name,silent=false){
 }
 
 // ── Briefing ──────────────────────────────────────────────────────────────────
+// Paint the active briefing (no side effects). loadUserData uses this
+// directly; calling saveBriefing() there used to fire saveUserData() halfway
+// through loading — before cloud settings were applied — which wrote the
+// default settings and an empty avatar back over the user's real ones.
+function renderBriefing(b){
+  const p=b&&b.preparing||'', r=b&&b.role||'', i=b&&b.improve||'';
+  const display=document.getElementById('briefing-display');
+  if(display) display.innerHTML=(p||r||i)?`<div class="result-block" style="margin-bottom:0"><h4>Active briefing</h4>${p?`<div class="bullet"><span><strong>Preparing for:</strong> ${escHtml(p)}</span></div>`:''} ${r?`<div class="bullet"><span><strong>Background:</strong> ${escHtml(r)}</span></div>`:''} ${i?`<div class="bullet"><span><strong>Focus:</strong> ${escHtml(i)}</span></div>`:''}</div>`:'';
+  const ctx=document.getElementById('companion-ctx');
+  if(ctx) ctx.innerHTML=(p||r||i)?`<strong>${escHtml(p||'Session briefed')}</strong><br>${r?`<span style="color:var(--muted2)">Role: ${escHtml(r)}</span><br>`:''}${i?`<span style="color:var(--muted2)">Focus: ${escHtml(i)}</span>`:''}`:ctx.innerHTML;
+}
 function saveBriefing(){
   const p=document.getElementById('b-preparing').value.trim();
   const r=document.getElementById('b-role').value.trim();
   const i=document.getElementById('b-improve').value.trim();
-  if(!p&&!r&&!i)return;
+  if(!p&&!r&&!i){showToast('','Add at least one detail to save a briefing.');return;}
   S.briefing={preparing:p,role:r,improve:i};
-  document.getElementById('briefing-display').innerHTML=`<div class="result-block" style="margin-bottom:0"><h4>Active Briefing</h4>${p?`<div class="bullet"><span><strong style="color:var(--text)">Preparing for:</strong> ${p}</span></div>`:''} ${r?`<div class="bullet"><span><strong style="color:var(--text)">Background:</strong> ${r}</span></div>`:''} ${i?`<div class="bullet"><span><strong style="color:var(--text)">Focus:</strong> ${i}</span></div>`:''}</div>`;
-  document.getElementById('companion-ctx').innerHTML=`<strong style="color:var(--text)">${p||'Session briefed'}</strong><br>${r?`<span style="color:var(--muted2)">Role: ${r}</span><br>`:''}${i?`<span style="color:var(--muted2)">Focus: ${i}</span>`:''}`;
-  showToast('','Briefing saved');saveUserData();
+  renderBriefing(S.briefing);
+  showToast('','Briefing saved — your coach will use it in every session.');saveUserData();
 }
 
 // ── API ───────────────────────────────────────────────────────────────────────
@@ -8843,9 +8873,13 @@ async function endVoiceNativeSession() {
   // VoiceEngine — check for that first. Warmup is the only mode still on
   // VoiceEngine, handled by the branch below exactly as before.
   if (activeSpeechEngineSession) {
-    const mode = activeSpeechEngineSession.mode;
-    await activeSpeechEngineSession.stop();
+    // Claim the session synchronously: a double-click on End, or End racing
+    // the final-round auto-end / an onError, used to run this twice and
+    // score the same session twice (double history rows and XP).
+    const session = activeSpeechEngineSession;
     activeSpeechEngineSession = null;
+    const mode = session.mode;
+    await session.stop();
     const overlay = document.getElementById('voice-immersive-overlay');
     overlay.classList.remove('active');
     overlay.style.display = 'none';
@@ -8914,27 +8948,27 @@ async function scoreVoiceSession() {
 
     container.innerHTML = `
       <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px">
-        <div class="score-box"><div class="score-num ${scoreClass(r.clarity)}">${r.clarity}</div><div class="score-lbl">Clarity</div></div>
-        <div class="score-box"><div class="score-num ${scoreClass(r.confidence)}">${r.confidence}</div><div class="score-lbl">Confidence</div></div>
-        <div class="score-box"><div class="score-num ${scoreClass(r.persuasion)}">${r.persuasion}</div><div class="score-lbl">Persuasion</div></div>
+        <div class="score-box"><div class="score-num ${scoreClass(r.clarity)}">${escHtml(r.clarity)}</div><div class="score-lbl">Clarity</div></div>
+        <div class="score-box"><div class="score-num ${scoreClass(r.confidence)}">${escHtml(r.confidence)}</div><div class="score-lbl">Confidence</div></div>
+        <div class="score-box"><div class="score-num ${scoreClass(r.persuasion)}">${escHtml(r.persuasion)}</div><div class="score-lbl">Persuasion</div></div>
       </div>
       <div style="background:rgba(var(--accent-rgb),0.07);border:1px solid rgba(var(--accent-rgb),0.15);border-radius:10px;padding:14px;margin-bottom:12px">
         <div style="font-size:10px;color:var(--accent3);font-family:'DM Mono',monospace;margin-bottom:6px">VERDICT</div>
-        <div style="font-size:13.5px;color:var(--text);line-height:1.7">${r.verdict}</div>
+        <div style="font-size:13.5px;color:var(--text);line-height:1.7">${escHtml(r.verdict)}</div>
       </div>
-      ${r.arc ? `
+      ${escHtml(r.arc) ? `
       <div style="background:rgba(251,191,36,0.07);border:1px solid rgba(251,191,36,0.2);border-radius:10px;padding:14px;margin-bottom:12px">
         <div style="font-size:10px;color:var(--amber);font-family:'DM Mono',monospace;margin-bottom:6px">HOW IT EVOLVED</div>
-        <div style="font-size:13.5px;color:var(--text);line-height:1.7">${r.arc}</div>
+        <div style="font-size:13.5px;color:var(--text);line-height:1.7">${escHtml(r.arc)}</div>
       </div>` : ''}
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
         <div style="background:rgba(52,211,153,0.07);border:1px solid rgba(52,211,153,0.2);border-radius:9px;padding:12px">
           <div style="font-size:10px;color:var(--green);font-family:'DM Mono',monospace;margin-bottom:5px">TOP STRENGTH</div>
-          <div style="font-size:13px;color:var(--muted2)">${r.top_strength}</div>
+          <div style="font-size:13px;color:var(--muted2)">${escHtml(r.top_strength)}</div>
         </div>
         <div style="background:rgba(248,113,113,0.07);border:1px solid rgba(248,113,113,0.2);border-radius:9px;padding:12px">
           <div style="font-size:10px;color:var(--red);font-family:'DM Mono',monospace;margin-bottom:5px">WORK ON</div>
-          <div style="font-size:13px;color:var(--muted2)">${r.top_improvement}</div>
+          <div style="font-size:13px;color:var(--muted2)">${escHtml(r.top_improvement)}</div>
         </div>
       </div>`;
     animateScoreReveal(container);
@@ -8979,7 +9013,7 @@ async function scoreVoiceSession() {
     updateConverScore();
     saveUserData();
   } catch(e) {
-    container.innerHTML = `<div style="color:var(--red);font-size:13px;padding:8px 0">Couldn't score this session: ${e.message}</div>`;
+    container.innerHTML = `<div style="color:var(--red);font-size:13px;padding:8px 0">Couldn't score this session: ${escHtml(e.message)}</div>`;
   }
 }
 
@@ -9398,6 +9432,9 @@ function switchInsightsTab(tab) {
 // ── Practice sub-tabs ─────────────────────────────────────────
 let currentPracticeTab = 'practice';
 function switchPracticeTab(tab) {
+  // Leaving the Real-Time tab must release the camera and microphone — the
+  // panel only hid, so recording and face tracking kept running unseen.
+  if (tab !== 'realtime' && typeof stopRealTimeIfActive === 'function') stopRealTimeIfActive();
   currentPracticeTab = tab;
   ['practice','debate','qbank','companion','realtime','coaches'].forEach(t => {
     const panel = document.getElementById('psub-' + t);
@@ -9452,9 +9489,9 @@ function renderCoachNotes() {
   el.innerHTML = coachNotes.map(n => {
     const c = COACHES[n.coach] || COACHES.Luna;
     return `<div class="note-item">
-      <div class="note-coach"><span class="dot" style="background:${c.color}"></span>${n.coach} · Coach Note</div>
-      <div class="note-text">${n.text}</div>
-      ${n.pattern ? `<span class="note-pattern">${n.pattern}</span>` : ''}
+      <div class="note-coach"><span class="dot" style="background:${c.color}"></span>${escHtml(n.coach)} · Coach Note</div>
+      <div class="note-text">${escHtml(n.text)}</div>
+      ${escHtml(n.pattern) ? `<span class="note-pattern">${escHtml(n.pattern)}</span>` : ''}
       <div class="note-date">${new Date(n.date).toLocaleDateString()}</div>
     </div>`;
   }).join('');
@@ -9662,10 +9699,10 @@ No markdown.`;
     const colorMap = {green:'var(--green)',amber:'var(--amber)',red:'var(--red)',blue:'var(--accent2)',purple:'var(--accent3)'};
     const bgMap = {green:'rgba(52,211,153,0.1)',amber:'rgba(251,191,36,0.08)',red:'rgba(248,113,113,0.08)',blue:'rgba(79,195,247,0.08)',purple:'rgba(167,139,250,0.1)'};
     const borderMap = {green:'rgba(52,211,153,0.25)',amber:'rgba(251,191,36,0.2)',red:'rgba(248,113,113,0.2)',blue:'rgba(79,195,247,0.2)',purple:'rgba(167,139,250,0.2)'};
-    document.getElementById('tone-pills').innerHTML = data.tones.map(t => `
+    document.getElementById('tone-pills').innerHTML = asList([]).concat(Array.isArray(data.tones)?data.tones:[]).map(t => `
       <span class="tone-pill" style="color:${colorMap[t.color]||'var(--muted2)'};background:${bgMap[t.color]||'var(--bg2)'};border-color:${borderMap[t.color]||'var(--border2)'}">
         <span style="width:6px;height:6px;border-radius:50%;background:${colorMap[t.color]||'var(--muted2)'};flex-shrink:0;display:inline-block"></span>
-        ${t.label} <span style="opacity:0.6;font-size:10px">${t.strength}</span>
+        ${escHtml(t.label)} <span style="opacity:0.6;font-size:10px">${escHtml(t.strength)}</span>
       </span>`).join('');
     document.getElementById('tone-summary').textContent = data.summary;
   } catch(e) { /* silent fail */ }
@@ -10110,27 +10147,27 @@ async function scoreDebate(){
     }
     document.getElementById('debate-final-scores').innerHTML=`
       <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px">
-        <div class="score-box"><div class="score-num ${scoreClass(r.clarity)}">${r.clarity}</div><div class="score-lbl">Clarity</div></div>
-        <div class="score-box"><div class="score-num ${scoreClass(r.persuasion)}">${r.persuasion}</div><div class="score-lbl">Persuasion</div></div>
-        <div class="score-box"><div class="score-num ${scoreClass(r.confidence)}">${r.confidence}</div><div class="score-lbl">Confidence</div></div>
+        <div class="score-box"><div class="score-num ${scoreClass(r.clarity)}">${escHtml(r.clarity)}</div><div class="score-lbl">Clarity</div></div>
+        <div class="score-box"><div class="score-num ${scoreClass(r.persuasion)}">${escHtml(r.persuasion)}</div><div class="score-lbl">Persuasion</div></div>
+        <div class="score-box"><div class="score-num ${scoreClass(r.confidence)}">${escHtml(r.confidence)}</div><div class="score-lbl">Confidence</div></div>
       </div>
       <div style="background:rgba(var(--accent-rgb),0.07);border:1px solid rgba(var(--accent-rgb),0.15);border-radius:10px;padding:14px;margin-bottom:12px">
         <div style="font-size:10px;color:var(--accent3);font-family:'DM Mono',monospace;margin-bottom:6px">VERDICT</div>
-        <div style="font-size:13.5px;color:var(--text);line-height:1.7">${r.verdict}</div>
+        <div style="font-size:13.5px;color:var(--text);line-height:1.7">${escHtml(r.verdict)}</div>
       </div>
-      ${r.pressure_response?`
+      ${escHtml(r.pressure_response)?`
       <div style="background:rgba(251,191,36,0.07);border:1px solid rgba(251,191,36,0.2);border-radius:10px;padding:14px;margin-bottom:12px">
         <div style="font-size:10px;color:var(--amber);font-family:'DM Mono',monospace;margin-bottom:6px">UNDER PRESSURE — ACROSS THE ROUNDS</div>
-        <div style="font-size:13.5px;color:var(--text);line-height:1.7">${r.pressure_response}</div>
+        <div style="font-size:13.5px;color:var(--text);line-height:1.7">${escHtml(r.pressure_response)}</div>
       </div>`:''}
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
         <div style="background:rgba(52,211,153,0.07);border:1px solid rgba(52,211,153,0.2);border-radius:9px;padding:12px">
           <div style="font-size:10px;color:var(--green);font-family:'DM Mono',monospace;margin-bottom:5px">TOP STRENGTH</div>
-          <div style="font-size:13px;color:var(--muted2)">${r.top_strength}</div>
+          <div style="font-size:13px;color:var(--muted2)">${escHtml(r.top_strength)}</div>
         </div>
         <div style="background:rgba(248,113,113,0.07);border:1px solid rgba(248,113,113,0.2);border-radius:9px;padding:12px">
           <div style="font-size:10px;color:var(--red);font-family:'DM Mono',monospace;margin-bottom:5px">WORK ON</div>
-          <div style="font-size:13px;color:var(--muted2)">${r.top_improvement}</div>
+          <div style="font-size:13px;color:var(--muted2)">${escHtml(r.top_improvement)}</div>
         </div>
       </div>`;
     animateScoreReveal(document.getElementById('debate-final-scores'));
@@ -10174,7 +10211,7 @@ async function scoreDebate(){
     document.getElementById('debate-global-status').textContent='';
     showToast('','Debate score added to your Conver Score!');
   }catch(e){
-    document.getElementById('debate-final-scores').innerHTML=`<div style="color:var(--red);font-size:13px;padding:8px 0">Couldn't score this debate: ${e.message}</div><button onclick="resetDebate()" class="btn-primary" style="margin-top:16px">Start New Debate</button>`;
+    document.getElementById('debate-final-scores').innerHTML=`<div style="color:var(--red);font-size:13px;padding:8px 0">Couldn't score this debate: ${escHtml(e.message)}</div><button onclick="resetDebate()" class="btn-primary" style="margin-top:16px">Start New Debate</button>`;
   }
 }
 
@@ -11256,8 +11293,10 @@ async function endColdOpen(){
   const panel=document.getElementById('co-score-panel');
   panel.style.display='block';
   document.getElementById('co-scores').innerHTML=`<div class="loading-dots"><span></span><span></span><span></span></div>`;
-  const convText=coState.history.map((m,i)=>`${i%2===0?'You':'Them'}: ${m.content}`).join('\n');
-  const userLines = coState.history.filter((m,i)=>i%2===0).map(m=>m.content).join(' ');
+  // Label turns by role, not position: under the Speech Engine the
+  // character speaks first, so even indexes are the AI, not the user.
+  const convText=coState.history.map(m=>`${m.role==='user'?'You':'Them'}: ${m.content}`).join('\n');
+  const userLines = coState.history.filter(m=>m.role==='user').map(m=>m.content).join(' ');
   const coSubstance = checkResponseSubstance(userLines);
   const prompt=`You are ${S.coach}, a communication coach. Analyze this cold open:\n\nContext: ${coState.scenario.setup}\nOpener: "${coState.scenario.opener}"\n\nConversation:\n${convText}\n\nLook at this as a full arc, not isolated lines: how did their energy/warmth shift from the opener to the close? Did they actually pick up on cues the other person dropped and follow them, or steamroll past them with their own agenda? Was their conversational personality consistent throughout, or did it shift noticeably (e.g. confident opener, awkward middle)? Let that trajectory shape the scores, verdict, and arc field below.\n\nSTRICT SCORING — there is no default middle score. If their turns were mostly filler, one-word replies, or didn't really engage, score 1-3 across the board. Most genuine engaged effort scores 4-6. Reserve 7+ for responses that were specific, warm, and actually built on what the other person said. Do not inflate scores to be kind.${LONG_CONVO_CAP_RULE}${MIN_EXCHANGE_CAP_RULE}\n\nReturn ONLY valid JSON:\n{"naturalness":<1-10>,"warmth":<1-10>,"impact":<1-10>,"verdict":"<2-3 sentence assessment, must reference something specific they actually said>","best_moment":"<quote or reference something they actually said>","missed_opportunity":"<quote or reference something they actually said, with what a stronger reply would've looked like>","arc":"<1-2 sentences on how they evolved from opener to close — did they warm up, stay consistent, or lose steam, and did they actually follow the other person's cues?>"}\nNo markdown.\nCRITICAL: Never use asterisks for actions or stage directions. Never write things like *laughs*, *shifts*, *coughs*, *leans forward*, *smiles*, or any physical action in asterisks or brackets. Speak only in plain spoken words as if you are actually talking. No stage directions of any kind.`;
   try{
@@ -11280,27 +11319,27 @@ async function endColdOpen(){
     capMinExchanges(r, coState.turns, ['naturalness','warmth','impact']);
     document.getElementById('co-scores').innerHTML=`
       <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px">
-        <div class="score-box"><div class="score-num ${scoreClass(r.naturalness)}">${r.naturalness}</div><div class="score-lbl">Natural</div></div>
-        <div class="score-box"><div class="score-num ${scoreClass(r.warmth)}">${r.warmth}</div><div class="score-lbl">Warmth</div></div>
-        <div class="score-box"><div class="score-num ${scoreClass(r.impact)}">${r.impact}</div><div class="score-lbl">Impact</div></div>
+        <div class="score-box"><div class="score-num ${scoreClass(r.naturalness)}">${escHtml(r.naturalness)}</div><div class="score-lbl">Natural</div></div>
+        <div class="score-box"><div class="score-num ${scoreClass(r.warmth)}">${escHtml(r.warmth)}</div><div class="score-lbl">Warmth</div></div>
+        <div class="score-box"><div class="score-num ${scoreClass(r.impact)}">${escHtml(r.impact)}</div><div class="score-lbl">Impact</div></div>
       </div>
       <div style="background:rgba(var(--accent-rgb),0.07);border:1px solid rgba(var(--accent-rgb),0.15);border-radius:10px;padding:14px;margin-bottom:12px">
         <div style="font-size:10px;color:var(--accent3);font-family:'DM Mono',monospace;margin-bottom:6px">ASSESSMENT</div>
-        <div style="font-size:13.5px;color:var(--text);line-height:1.7">${r.verdict}</div>
+        <div style="font-size:13.5px;color:var(--text);line-height:1.7">${escHtml(r.verdict)}</div>
       </div>
-      ${r.arc?`
+      ${escHtml(r.arc)?`
       <div style="background:rgba(251,191,36,0.07);border:1px solid rgba(251,191,36,0.2);border-radius:10px;padding:14px;margin-bottom:12px">
         <div style="font-size:10px;color:var(--amber);font-family:'DM Mono',monospace;margin-bottom:6px">HOW IT EVOLVED</div>
-        <div style="font-size:13.5px;color:var(--text);line-height:1.7">${r.arc}</div>
+        <div style="font-size:13.5px;color:var(--text);line-height:1.7">${escHtml(r.arc)}</div>
       </div>`:''}
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
         <div style="background:rgba(52,211,153,0.07);border:1px solid rgba(52,211,153,0.2);border-radius:9px;padding:12px">
           <div style="font-size:10px;color:var(--green);font-family:'DM Mono',monospace;margin-bottom:5px">BEST MOMENT</div>
-          <div style="font-size:13px;color:var(--muted2)">${r.best_moment}</div>
+          <div style="font-size:13px;color:var(--muted2)">${escHtml(r.best_moment)}</div>
         </div>
         <div style="background:rgba(248,113,113,0.07);border:1px solid rgba(248,113,113,0.2);border-radius:9px;padding:12px">
           <div style="font-size:10px;color:var(--red);font-family:'DM Mono',monospace;margin-bottom:5px">MISSED OPPORTUNITY</div>
-          <div style="font-size:13px;color:var(--muted2)">${r.missed_opportunity}</div>
+          <div style="font-size:13px;color:var(--muted2)">${escHtml(r.missed_opportunity)}</div>
         </div>
       </div>
       <button onclick="resetColdOpen()" class="btn-primary" style="margin-top:16px">Try Another</button>`;
@@ -11349,7 +11388,7 @@ async function endColdOpen(){
     // auto-scroll was previously pushing the page's scroll position too far,
     // tucking the page title up underneath the tab bar.
   }catch(e){
-    document.getElementById('co-scores').innerHTML=`<div style="color:var(--red);font-size:13px;padding:8px 0">Couldn't score this session: ${e.message}</div><button onclick="resetColdOpen()" class="btn-primary" style="margin-top:16px">Try Another</button>`;
+    document.getElementById('co-scores').innerHTML=`<div style="color:var(--red);font-size:13px;padding:8px 0">Couldn't score this session: ${escHtml(e.message)}</div><button onclick="resetColdOpen()" class="btn-primary" style="margin-top:16px">Try Another</button>`;
   }
 }
 
@@ -12134,7 +12173,7 @@ async function loadUserData() {
           if (stats.briefing.preparing) document.getElementById('b-preparing').value = stats.briefing.preparing;
           if (stats.briefing.role) document.getElementById('b-role').value = stats.briefing.role;
           if (stats.briefing.improve) document.getElementById('b-improve').value = stats.briefing.improve;
-          saveBriefing();
+          renderBriefing(stats.briefing);
         }
         if (stats.selected_coach) selectProfile(stats.selected_coach, true);
 
@@ -12394,11 +12433,14 @@ async function signOut() {
   setAuthError('signin', '');
   setAuthSuccess('signin', '');
 
-  // Show the login screen in place — no page navigation, no redirect to the
-  // marketing site. window.location.href = '/' used to send people to
-  // landing.html (the public website), which looked like sign-out had
-  // kicked them out of the app entirely instead of just logging them out.
-  showAuthScreen();
+  // Return to the in-app sign-in screen with a fresh page. Showing the login
+  // screen in place kept every in-memory field (history, XP, streak, scores,
+  // coach notes, daily challenge) — the next account to sign in on this tab
+  // inherited them, and its first save wrote them into the new account.
+  // A reload is the only reset that can't miss a field. It stays inside the
+  // app (/app?auth=signin), not the marketing site.
+  try { stopRealTimeIfActive(); } catch(e) {}
+  window.location.replace('/app?auth=signin');
 }
 
 // ── ONBOARDING ────────────────────────────────────────────────
