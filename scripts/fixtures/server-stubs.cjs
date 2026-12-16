@@ -1,30 +1,46 @@
-// Test-only preload for scripts/server-smoke.cjs (node -r this-file server.js).
-// Replaces the two network boundaries of server.js with in-process doubles so
-// the routes' own logic (auth, ownership, validation, limits) can be exercised
+// Test-only preload: node -r scripts/fixtures/server-stubs.cjs server.js
+// Replaces the network boundaries of server.js with in-process doubles so the
+// routes' own logic (auth, ownership, validation, limits, error mapping) runs
 // without credentials or live services. Never loaded by the app itself.
 //
 //   @supabase/supabase-js  -> createClient() returning a recorder. Tokens
 //                             "token-a" / "token-b" resolve to users A / B.
-//   node-fetch             -> api.anthropic.com answers a fixed body and
-//                             records the request; ElevenLabs text-to-speech
-//                             is recorded and answered with stub bytes; every
-//                             other host fails. Nothing leaves the process.
-//
-//   @elevenlabs/elevenlabs-js -> inert client; global fetch refuses any
-//                             non-local host.
+//                             STUB_SUPABASE_FAIL=<table>:<op>:<code> makes one
+//                             table operation fail with that error code.
+//   node-fetch             -> ElevenLabs TTS/STT and Deepgram are recorded and
+//                             answered locally (STUB_PROVIDER_STATUS sets the
+//                             status); every other host fails.
+//   @elevenlabs/elevenlabs-js -> the REAL SDK class (so engine.attach() and
+//                             its JWT verification run for real), with every
+//                             method that would call the API replaced:
+//                             speechEngine.list answers STUB_SPEECH_ENGINES
+//                             (JSON) or fails when it is "fail"; create /
+//                             update / delete / get throw; getWebrtcToken
+//                             returns a fixture token.
+//   global fetch           -> refuses every non-local host. The Anthropic
+//                             SDK uses it, so tests point ANTHROPIC_BASE_URL
+//                             at a local fake (scripts/fixtures/fake-anthropic.cjs).
 //
 // Every recorded call is appended as one JSON line to process.env.STUB_LOG.
 const Module = require('node:module');
 const fs = require('node:fs');
-const log = entry => fs.appendFileSync(process.env.STUB_LOG, JSON.stringify(entry) + '\n');
-const USERS = { 'token-a': { id: 'user-a', email: 'a@example.test' }, 'token-b': { id: 'user-b', email: 'b@example.test' } };
+const log = entry => { if (process.env.STUB_LOG) fs.appendFileSync(process.env.STUB_LOG, JSON.stringify(entry) + '\n'); };
+const USERS = {
+  'token-a': { id: 'user-a', email: 'a@example.test', created_at: '2026-01-01T00:00:00Z' },
+  'token-b': { id: 'user-b', email: 'b@example.test', created_at: '2026-01-02T00:00:00Z' },
+};
+const fail = (() => {
+  const [table, op, code] = String(process.env.STUB_SUPABASE_FAIL || '').split(':');
+  return table ? { table, op, code } : null;
+})();
 
 function query(table) {
   const op = { table, filters: [] };
   const result = () => {
     log(op);
+    if (fail && fail.table === table && fail.op === op.action) return { data: null, error: { code: fail.code, message: `stub ${fail.code}` } };
     if (op.action === 'select' && op.head) return { count: 0, error: null };
-    return { data: op.action === 'select' ? null : null, error: op.single ? { code: 'PGRST116' } : null };
+    return { data: op.action === 'select' && op.range ? [] : null, error: op.single ? { code: 'PGRST116' } : null };
   };
   const chain = {
     select(cols, opts) { op.action = op.action || 'select'; op.cols = cols; if (opts && opts.head) op.head = true; return chain; },
@@ -35,6 +51,7 @@ function query(table) {
     eq(col, val) { op.filters.push([col, val]); return chain; },
     order() { return chain; },
     limit() { return chain; },
+    range(a, b) { op.range = [a, b]; return chain; },
     single() { op.single = true; return Promise.resolve(result()); },
     maybeSingle() { return Promise.resolve(result()); },
     then(resolve, reject) { return Promise.resolve(result()).then(resolve, reject); },
@@ -45,57 +62,74 @@ const supabaseStub = {
   createClient() {
     return {
       from: query,
-      rpc: async () => ({ error: null }),
+      rpc: async (fn, args) => { log({ rpc: fn, args }); return { error: null }; },
       auth: {
-        getUser: async token => USERS[token] ? { data: { user: USERS[token] }, error: null } : { data: { user: null }, error: { message: 'invalid token' } },
-        admin: { signOut: async () => ({}) },
+        getUser: async token => USERS[token] ? { data: { user: USERS[token] }, error: null } : { data: { user: null }, error: { message: 'invalid token', code: 'bad_jwt' } },
+        signUp: async ({ email, options }) => { log({ auth: 'signUp', email, redirect: options?.emailRedirectTo }); return { data: { user: null, session: null }, error: null }; },
+        signInWithPassword: async ({ email }) => { log({ auth: 'signIn', email }); return { data: null, error: { message: 'Invalid login credentials' } }; },
+        resetPasswordForEmail: async (email, opts) => { log({ auth: 'resetPasswordForEmail', email, redirectTo: opts?.redirectTo }); return { error: null }; },
+        admin: {
+          signOut: async () => ({}),
+          deleteUser: async id => { log({ auth: 'deleteUser', id }); return { error: fail && fail.table === 'auth' ? { status: 500 } : null }; },
+        },
       },
     };
   },
 };
+
 async function fetchStub(url, init = {}) {
-  if (String(url).startsWith('https://api.anthropic.com/')) {
-    log({ fetch: String(url), body: JSON.parse(init.body) });
-    const body = { content: [{ type: 'text', text: 'stubbed reply' }] };
-    return { ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) };
-  }
+  const status = Number(process.env.STUB_PROVIDER_STATUS || 200);
+  const { Readable } = require('node:stream');
   if (/^https:\/\/api\.elevenlabs\.io\/v1\/text-to-speech\//.test(String(url))) {
-    // Recorded, never sent: the TTS request body is checked, the audio is a stub.
     log({ fetch: String(url), body: JSON.parse(init.body) });
-    const { Readable } = require('node:stream');
-    return { ok: true, status: 200, body: Readable.from([Buffer.from('stub-audio')]), text: async () => '' };
+    return { ok: status < 400, status, body: Readable.from([Buffer.from('stub-audio')]), text: async () => 'upstream secret detail', json: async () => ({}) };
+  }
+  if (String(url) === 'https://api.elevenlabs.io/v1/convai/tokens') {
+    log({ fetch: String(url) });
+    return { ok: status < 400, status, json: async () => ({ token: 'stub-stt-token' }), text: async () => 'upstream secret detail' };
+  }
+  if (String(url).startsWith('https://api.deepgram.com/')) {
+    log({ fetch: String(url), body: init.body ? JSON.parse(init.body) : undefined });
+    const body = String(url).endsWith('/projects') ? { projects: [{ project_id: 'proj-1' }] } : { key: { key: 'stub-deepgram-temp' } };
+    return { ok: status < 400, status, json: async () => body, text: async () => 'upstream secret detail' };
   }
   log({ fetch: String(url), refused: true });
   throw new Error('network disabled in tests');
 }
 
-// The ElevenLabs SDK talks to the network through global fetch at boot
-// (Speech Engine provisioning). Replace the SDK with an inert client and
-// refuse every non-local request made through global fetch, so a test run
-// can never reach a third-party service, whatever keys are set.
-const elevenLabsStub = {
-  ElevenLabsClient: class {
-    constructor() {
-      this.speechEngine = {
-        list: async () => { log({ elevenlabsSdk: 'list' }); return { speechEngines: [], hasMore: false }; },
-        create: async () => { log({ elevenlabsSdk: 'create' }); throw new Error('Speech Engine disabled in tests'); },
-        get: async () => { throw new Error('Speech Engine disabled in tests'); },
-      };
-    }
-  },
-};
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (input, init) => {
-  const url = new URL(typeof input === 'string' ? input : input.url);
+  const url = new URL(typeof input === 'string' ? input : input.url || String(input));
   if (url.hostname === '127.0.0.1' || url.hostname === 'localhost') return realFetch(input, init);
   log({ globalFetch: url.origin, refused: true });
   throw new Error('network disabled in tests');
 };
 
 const load = Module._load;
+let elevenLabsStub;
+function makeElevenLabsStub(parent) {
+  const real = load.call(Module, '@elevenlabs/elevenlabs-js', parent, false);
+  class StubClient extends real.ElevenLabsClient {
+    constructor(opts) {
+      super(opts);
+      const se = this.speechEngine;
+      se.list = async () => {
+        log({ elevenlabsSdk: 'list' });
+        if (process.env.STUB_SPEECH_ENGINES === 'fail') throw Object.assign(new Error('stub list failure'), { statusCode: 503 });
+        return { speechEngines: JSON.parse(process.env.STUB_SPEECH_ENGINES || '[]'), hasMore: false };
+      };
+      for (const m of ['create', 'update', 'delete', 'get']) se[m] = async () => { log({ elevenlabsSdk: m }); throw new Error(`speechEngine.${m} is disabled in tests`); };
+      const conv = this.conversationalAi.conversations;
+      let n = 0;
+      conv.getWebrtcToken = async req => { n++; log({ elevenlabsSdk: 'getWebrtcToken', req }); return { token: 'stub-webrtc-token', conversationId: `conv_stub_${n}` }; };
+    }
+  }
+  return { ...real, ElevenLabsClient: StubClient };
+}
+
 Module._load = function (request, parent, isMain) {
   if (request === '@supabase/supabase-js') return supabaseStub;
-  if (request === '@elevenlabs/elevenlabs-js') return elevenLabsStub;
+  if (request === '@elevenlabs/elevenlabs-js') return (elevenLabsStub ||= makeElevenLabsStub(parent));
   if (request === 'node-fetch') return fetchStub;
   return load.apply(this, arguments);
 };

@@ -11,6 +11,8 @@ const path = require('node:path');
 const net = require('node:net');
 const assert = require('node:assert/strict');
 const root = path.resolve(__dirname, '..');
+const { startFakeAnthropic } = require('./fixtures/fake-anthropic.cjs');
+let fake;
 
 const freePort = () => new Promise(resolve => { const s = net.createServer(); s.listen(0, () => { const { port } = s.address(); s.close(() => resolve(port)); }); });
 
@@ -18,7 +20,7 @@ async function boot(extraEnv) {
   const port = await freePort();
   const logFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'conver-smoke-')), 'calls.jsonl');
   fs.writeFileSync(logFile, '');
-  const env = { PATH: process.env.PATH, PORT: String(port), STUB_LOG: logFile, ...extraEnv };
+  const env = { PATH: process.env.PATH, PORT: String(port), STUB_LOG: logFile, ANTHROPIC_BASE_URL: fake.url, AI_MAX_RETRIES: '0', ...extraEnv };
   const child = spawn(process.execPath, ['-r', path.join(__dirname, 'fixtures/server-stubs.cjs'), 'server.js'], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
   let output = '';
   child.stdout.on('data', d => { output += d; });
@@ -50,7 +52,8 @@ async function check(name, fn) {
 }
 
 (async () => {
-  const s = await boot({ SUPABASE_URL: 'https://fixture.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'fixture', ANTHROPIC_API_KEY: 'fixture' });
+  fake = await startFakeAnthropic({ text: 'stubbed reply' });
+  const s = await boot({ SUPABASE_URL: 'https://fixture.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'svc-role-secret-fixture', ANTHROPIC_API_KEY: 'sk-ant-secret-fixture', CONTACT_RATE_PER_HOUR: '100' });
   try {
     // ── Authentication ────────────────────────────────────────────────────
     for (const [method, url] of [['GET', '/api/user/stats'], ['POST', '/api/user/stats'], ['POST', '/api/user/session'], ['GET', '/api/user/sessions'], ['DELETE', '/api/user/sessions'], ['POST', '/api/user/profile']]) {
@@ -105,14 +108,16 @@ async function check(name, fn) {
       assert.equal(r.status, 413);
     });
     await check('chat forwards a valid request and caps max_tokens', async () => {
-      s.clear();
+      fake.clear();
       const r = await s.req('POST', '/api/chat', { body: { messages: [{ role: 'user', content: 'hello' }], system: 'be brief', maxTokens: 99999 }, headers: ip(3) });
       assert.equal(r.status, 200);
       assert.equal(r.json.text, 'stubbed reply');
-      const sent = s.calls().find(c => c.fetch && c.fetch.includes('anthropic'));
-      assert.equal(sent.body.max_tokens, 4000);
-      assert.equal(sent.body.system, 'be brief');
-      assert.deepEqual(sent.body.messages, [{ role: 'user', content: 'hello' }]);
+      const sent = fake.last().body;
+      // The caller's output budget is capped at 4000; on current models
+      // thinking tokens count toward max_tokens, so fixed headroom is added.
+      assert.equal(sent.max_tokens, 4000 + 4000);
+      assert.equal(sent.system, 'be brief');
+      assert.deepEqual(sent.messages, [{ role: 'user', content: 'hello' }]);
     });
     await check('chat rate limit: 40 per minute per client, then 429 with Retry-After', async () => {
       const body = { messages: [{ role: 'user', content: 'x' }] };
@@ -126,7 +131,7 @@ async function check(name, fn) {
     // ── /api/speak without a voice provider ──────────────────────────────
     await check('speak answers a clear error when no voice provider is configured', async () => {
       const r = await s.req('POST', '/api/speak', { body: { text: 'hello' }, headers: ip(6) });
-      assert.equal(r.status, 500);
+      assert.equal(r.status, 503);
       assert.match(r.json.error, /ElevenLabs/);
       assert.equal(s.calls().filter(c => c.fetch && c.fetch.includes('elevenlabs')).length, 0, 'no outbound voice call');
     });
@@ -158,10 +163,10 @@ async function check(name, fn) {
       assert.equal(r.status, 400);
       assert.ok(r.json && r.json.error);
     });
-    await check('server never logs the Supabase key', async () => {
-      const keyLines = s.output().split('\n').filter(l => /key/i.test(l));
-      assert.ok(keyLines.every(l => !l.includes('fixture')), 'a log line mentioning a key contains its value');
-      assert.match(s.output(), /Key length: 7/);
+    await check('server never logs the Supabase or Anthropic key', async () => {
+      assert.ok(!s.output().includes('svc-role-secret-fixture'), 'the service-role key value appears in the logs');
+      assert.ok(!s.output().includes('sk-ant-secret-fixture'), 'the Anthropic key value appears in the logs');
+      assert.match(s.output(), /SUPABASE_SERVICE_ROLE_KEY: set \(23 chars\)/);
     });
   } finally { s.stop(); }
 
@@ -181,8 +186,9 @@ async function check(name, fn) {
     });
     await check('without an Anthropic key, chat says so instead of pretending', async () => {
       const r = await g.req('POST', '/api/chat', { body: { messages: [{ role: 'user', content: 'x' }] } });
-      assert.equal(r.status, 500);
-      assert.equal(r.json.error, 'No Anthropic key');
+      assert.equal(r.status, 503);
+      assert.equal(r.json.code, 'ai_not_configured');
+      assert.equal(fake.state.requests.filter(q => !q.headers['x-api-key']).length, 0, 'nothing was sent without a key');
     });
     await check('app and landing routes still serve pages', async () => {
       assert.match((await g.req('GET', '/')).text, /<html/i);
@@ -217,7 +223,7 @@ async function check(name, fn) {
       for (let i = 0; i < 40; i++) assert.equal((await t.req('POST', '/api/chat', { body, headers: { 'X-Forwarded-For': `198.51.100.${i}, 192.0.2.7` } })).status, 200);
       assert.equal((await t.req('POST', '/api/chat', { body, headers: { 'X-Forwarded-For': '198.51.100.250, 192.0.2.7' } })).status, 429);
     });
-  } finally { t.stop(); }
+  } finally { t.stop(); await fake.stop(); }
 
   console.log(`${passed} server checks ${process.exitCode ? 'ran with failures' : 'passed'}: authentication, per-user ownership, chat validation and limits, contact validation, JSON errors, and graceful degradation without Supabase or AI keys.`);
 })().catch(e => { console.error(e); process.exitCode = 1; });

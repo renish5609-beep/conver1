@@ -1,94 +1,72 @@
 require('dotenv').config();
 const express = require('express');
-const cors = require('cors');
 const fetch = require('node-fetch');
 const path = require('path');
 const http = require('http');
+const crypto = require('crypto');
 const { createClient } = require('@supabase/supabase-js');
 const { ElevenLabsClient } = require('@elevenlabs/elevenlabs-js');
-const Anthropic = require('@anthropic-ai/sdk');
+
+const config = require('./lib/config');
+const { createLogger } = require('./lib/log');
+const { createClientIp, bucketFor } = require('./lib/clientIp');
+const { createWindowLimiter, createDailyQuota, limitMiddleware, secondsToUtcMidnight } = require('./lib/limits');
+const { createAi, AiError } = require('./lib/ai');
+const { createSpeechEngines, COACH_VOICES, COLD_OPEN_FEMALE, COLD_OPEN_MALE } = require('./lib/speechEngines');
+const { buildMeta, createSessionStore, createHandler } = require('./lib/voiceSessions');
+const { securityHeaders, originGuard } = require('./lib/security');
+
+// ── Configuration ────────────────────────────────────────────────────────────
+let cfg;
+try {
+  cfg = config.load();
+} catch (err) {
+  console.error(`Configuration error: ${err.message}`);
+  process.exit(1);
+}
+const logger = createLogger(cfg.log);
+{
+  const { errors, warnings } = config.validate(cfg);
+  // describe() reports presence and length only; as a list of strings so the
+  // log redactor (which masks values under key-like names) keeps it readable.
+  logger.info('config', { settings: Object.entries(config.describe(cfg)).map(([k, v]) => `${k}: ${v}`) });
+  for (const w of warnings) logger.warn('config_warning', { detail: w });
+  if (errors.length) {
+    for (const e of errors) logger.error('config_error', { detail: e });
+    process.exit(1);
+  }
+}
 
 const app = express();
-const PORT = process.env.PORT || 3000;
+app.disable('x-powered-by');
+const clientIp = createClientIp(cfg.clientIp, logger);
+let shuttingDown = false;
 
-// ── ElevenLabs Speech Engine (Voice Session / Cold Open / Debate) ──────────────
-// Bridges ElevenLabs' STT+TTS to our own Claude call — see the engine.attach()
-// block near the bottom of this file. anthropic here is a real SDK client
-// (unlike /api/chat below, which is a raw-fetch proxy) because
-// session.sendResponse() needs a real streaming async-iterable to auto-parse.
-// The SDK constructor throws when no key is present, which used to crash the
-// whole server at boot even though every ElevenLabs route already guards on
-// ELEVENLABS_API_KEY. Only construct it when a key exists.
-const el = process.env.ELEVENLABS_API_KEY
-  ? new ElevenLabsClient({ apiKey: process.env.ELEVENLABS_API_KEY })
-  : null;
-const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
-// conversationId -> { mode, systemPrompt, maxRounds }. Keyed by the REAL
-// conversationId that getWebrtcToken() already returns up front (see the
-// /api/speech-engine-token route) — not a guessed/pending key, so there's no
-// window where onInit can't find its own session's metadata.
-const sessionMeta = new Map();
+// ── Request id + access log ──────────────────────────────────────────────────
+const REQ_ID_RE = /^[A-Za-z0-9._-]{8,64}$/;
+app.use((req, res, next) => {
+  const incoming = req.headers['x-request-id'];
+  req.id = typeof incoming === 'string' && REQ_ID_RE.test(incoming) ? incoming : crypto.randomUUID();
+  res.setHeader('X-Request-Id', req.id);
+  req.log = logger.child({ req_id: req.id });
+  const started = process.hrtime.bigint();
+  res.on('finish', () => {
+    const isApi = req.path.startsWith('/api/') || req.path.startsWith('/internal/');
+    const ms = Number(process.hrtime.bigint() - started) / 1e6;
+    const entry = { method: req.method, path: req.path, status: res.statusCode, ms: Math.round(ms) };
+    if (res.statusCode >= 500) req.log.error('request', entry);
+    else if (isApi) req.log.info('request', entry);
+    else req.log.debug('request', entry);
+  });
+  next();
+});
 
-// One Speech Engine resource per voice, not one shared engine — confirmed
-// directly against the live API (not just the SDK's types) that Speech
-// Engine's client-override policy only supports overriding firstMessage,
-// nothing under tts/voiceId. There is no way to pick a different voice
-// per-conversation on a single engine, so coach/character voice variety
-// requires a separate fixed-voice engine per voice instead.
-//
-// Previously required one SPEECH_ENGINE_ID_* env var per voice (19 of
-// them), set by hand on Render. Real, actually-hit failure mode: any one
-// missed or mistyped var silently fell back to a single shared voice for
-// everyone. Populated dynamically instead (see provisionSpeechEngines()
-// below, called from startServer()) — self-provisions every voice this app
-// needs from data already in this file, using nothing but
-// ELEVENLABS_API_KEY, which was already configured. Empty until
-// provisionSpeechEngines() runs at boot.
-let SPEECH_ENGINES = {};
+app.use(securityHeaders(cfg));
+app.use(originGuard(cfg));
+app.use(express.json({ limit: '1mb', type: ['application/json', 'application/csp-report', 'application/reports+json'] }));
 
-// Same regex-based tone heuristic already used client-side for Warmup/Practice
-// Lab (kept there — out of scope for this migration). Ported here because the
-// Speech Engine's onTranscript handler runs server-side now, where the
-// equivalent per-turn tone-aware system prompt needs to be built.
-function detectTone(text) {
-  if (!text) return null;
-  const t = text.toLowerCase();
-  if (/\b(haha|lol|hehe|lmao|funny|laugh|hilarious|cracking up)\b/.test(t)) return 'amused and laughing';
-  if (/\b(frustrat|annoyed|pissed|angry|damn|ugh|argh|ridiculous|stupid|hate)\b/.test(t)) return 'frustrated';
-  if (/\b(nervous|anxious|scared|worried|not sure|i think|maybe|kind of|sort of|i guess|honestly)\b/.test(t) || (t.match(/\b(um|uh|er)\b/g) || []).length >= 2) return 'nervous or uncertain';
-  if (/\b(definitely|absolutely|clearly|i know|for sure|certain|confident|strong|exactly)\b/.test(t)) return 'confident';
-  if (/\b(excited|amazing|incredible|awesome|love it|can't wait|pumped|thrilled)\b/.test(t)) return 'excited';
-  if (/\b(tired|exhausted|drained|burned out|slow|struggling|hard time)\b/.test(t)) return 'tired or low energy';
-  if (/\b(i think|i believe|in my opinion|from my perspective|reflecting|considering|actually)\b/.test(t)) return 'thoughtful and reflective';
-  return null;
-}
-
-// Appends the same per-turn dynamic context the old client-side prompts used
-// to compute fresh each turn (tone, and for Debate, round number/"final
-// round" wording) onto the static base prompt the client sent once at
-// session start. Recomputed from the transcript Speech Engine hands us each
-// turn, so this stays accurate without the client needing to resend anything.
-function augmentSystemPrompt(meta, transcript) {
-  const userTurns = transcript.filter(m => m.role === 'user');
-  const lastUserText = userTurns.length ? userTurns[userTurns.length - 1].content : '';
-  const tone = detectTone(lastUserText);
-  let extra = tone ? ` The person sounds ${tone}.` : '';
-  if (meta.mode === 'debate' && meta.maxRounds) {
-    const round = userTurns.length;
-    extra += round >= meta.maxRounds
-      ? ' This is the final round — give your strongest closing argument.'
-      : ` Round ${round} of ${meta.maxRounds}. Push back hard on their point with a direct counter-argument.`;
-  }
-  return meta.systemPrompt + extra;
-}
-
-app.use(cors());
-app.use(express.json({ limit: '1mb' }));
-
-// Express 4 doesn't forward rejected promises from async handlers, so a
-// thrown network error (Supabase/Anthropic unreachable) used to leave the
-// request hanging and surface as an unhandledRejection. Route every handler's
-// rejection to the JSON error handler at the bottom of this file.
+// Express 4 doesn't forward rejected promises from async handlers. Route
+// every handler's rejection to the JSON error handler at the bottom.
 for (const method of ['get', 'post', 'delete']) {
   const register = app[method].bind(app);
   app[method] = (route, ...handlers) => {
@@ -104,296 +82,230 @@ for (const method of ['get', 'post', 'delete']) {
   };
 }
 
+// ── Supabase ─────────────────────────────────────────────────────────────────
+// Admin client — used ONLY for .from(...) data operations and auth.admin.
+// Never call .auth.signUp/.signInWithPassword/.getUser on it: those mutate
+// the client's in-memory session, after which every .from() call on this
+// shared instance runs as that user instead of service_role. Identity work
+// uses freshAuthClient() below.
+const sbKey = cfg.supabase.serviceRoleKey || cfg.supabase.anonKey;
+const supabaseConfigured = Boolean(cfg.supabase.url && sbKey);
+const supabaseAdmin = Boolean(cfg.supabase.url && cfg.supabase.serviceRoleKey);
+const supabase = supabaseConfigured
+  ? createClient(cfg.supabase.url, sbKey, { auth: { autoRefreshToken: false, persistSession: false }, db: { schema: 'public' } })
+  : null;
+function freshAuthClient() {
+  return createClient(cfg.supabase.url, sbKey, { auth: { autoRefreshToken: false, persistSession: false } });
+}
+
+const supabaseHealth = { checkedAt: null, ok: null, error: null };
+async function checkSupabase() {
+  if (!supabaseConfigured) return supabaseHealth;
+  try {
+    const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error('timed out after 3s')), 3_000).unref());
+    const { error } = await Promise.race([supabase.from('profiles').select('id').limit(1), timeout]);
+    supabaseHealth.ok = !error;
+    supabaseHealth.error = error ? (error.code || 'query_failed') : null;
+  } catch (e) {
+    supabaseHealth.ok = false;
+    supabaseHealth.error = /ENOTFOUND|getaddrinfo/.test(e.message) ? 'dns_not_found' : (e.message || 'unreachable').slice(0, 80);
+  }
+  supabaseHealth.checkedAt = new Date().toISOString();
+  return supabaseHealth;
+}
+
 const ACCOUNT_ROUTES = /^\/api\/(auth|user)\//;
 app.use((req, res, next) => {
   if (!supabaseConfigured && ACCOUNT_ROUTES.test(req.path)) {
-    return res.status(503).json({ error: 'Accounts are unavailable right now. You can keep practicing as a guest.' });
+    return res.status(503).json({ error: 'Accounts are unavailable right now. You can keep practicing as a guest.', code: 'accounts_unavailable' });
   }
   next();
 });
 app.use(express.static(path.join(__dirname, 'public'), { index: false }));
 
-// ── Validate env vars loudly at startup ──────────────────────────────────────
-const rawUrl = (process.env.SUPABASE_URL || '').trim();
-const rawKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || '').trim();
+// ── Providers ────────────────────────────────────────────────────────────────
+const ai = createAi(cfg, logger);
+const el = cfg.elevenlabs.apiKey ? new ElevenLabsClient({ apiKey: cfg.elevenlabs.apiKey }) : null;
+const speechEngines = createSpeechEngines({ cfg, el, logger });
+const voiceStore = createSessionStore();
 
-console.log('\n── Supabase config check ──────────────────────');
-console.log('SUPABASE_URL:', rawUrl ? `"${rawUrl}"` : 'MISSING');
-console.log('Using key type:', process.env.SUPABASE_SERVICE_ROLE_KEY ? 'SERVICE_ROLE' : (process.env.SUPABASE_ANON_KEY ? 'ANON (fallback)' : 'MISSING'));
-// Never log any part of the key itself — length is enough to spot an empty/truncated value.
-console.log('Key length:', rawKey.length);
-if (!rawUrl.startsWith('https://') || !rawUrl.includes('.supabase.co')) {
-  console.log('WARNING: SUPABASE_URL looks malformed! Expected format: https://xxxxx.supabase.co');
-}
-console.log('────────────────────────────────────────────────\n');
-
-// Supabase admin client — used ONLY for .from(...) data operations (profiles,
-// user_stats, sessions). Never call .auth.signUp/.signInWithPassword/.getUser
-// on this instance: those methods mutate the GoTrue client's internal
-// "current session" even with persistSession:false (that option only controls
-// whether the session is written to disk/localStorage, not whether the
-// in-memory client holds onto it). Once mutated, every subsequent .from()
-// call on this SAME shared instance silently executes as that signed-in
-// user's own "authenticated" role instead of service_role — RLS then blocks
-// operations the service role should have bypassed, for every request
-// sharing this client until the next sign-in overwrites it again. Confirmed
-// directly: an upsert that succeeds before any signInWithPassword() call on
-// this client starts failing with "new row violates row-level security
-// policy" immediately after one, with nothing else changed.
-// When Supabase isn't configured (local development, previews without
-// secrets) the server still boots: account routes answer 503 with a clear
-// message instead of the process crashing on createClient('').
-const supabaseConfigured = Boolean(rawUrl && rawKey);
-const supabase = supabaseConfigured
-  ? createClient(rawUrl, rawKey, {
-      auth: { autoRefreshToken: false, persistSession: false },
-      db: { schema: 'public' },
-    })
-  : null;
-
-// Fresh, throwaway client for any operation that touches user identity
-// (sign up, sign in, token verification, sign out) — isolates their session
-// mutation from the admin client above so authenticating one user can never
-// downgrade or cross-contaminate every other request's database access.
-function freshAuthClient() {
-  return createClient(rawUrl, rawKey, { auth: { autoRefreshToken: false, persistSession: false } });
-}
-
-// Quick connectivity test at boot
-(async () => {
-  if (!supabaseConfigured) {
-    console.log('WARNING: Supabase not configured — sign-in, history and stats routes will answer 503.\n');
-    return;
-  }
-  try {
-    const { error } = await supabase.from('profiles').select('id').limit(1);
-    if (error) console.log('WARNING: Supabase test query failed:', JSON.stringify(error, null, 2));
-    else console.log('Supabase connection OK\n');
-  } catch (e) {
-    console.log('WARNING: Supabase connection failed at boot:', e.message, '\n');
-  }
-})();
-
-// ── Coach voices ─────────────────────────────────────────────────────────────
-const assignedVoices = {
-  Blaze: '6OzrBCQf8cjERkYgzSg8',  // Young Jamal
-  Echo:  'Qggl4b0xRMiqOwhPtVWT',  // Ciara
-  Sage:  'gx4234VtGf2pDCbrbUA8',  // Eleanor
-  Nova:  'BZgkqPqms7Kj9ulSkVzn',  // Eve
-  Rex:   'F2dJXHYSktFOVtCMu2w7',  // Anton
-  Luna:  'pjcYQlDFKMbcOUp6F5GD',  // Brittney
-};
-
-// ── Cold Open scenario voices — split by confirmed gender ──────────────────
-// This pool (and /api/coldopen-voice below) is no longer called by the
-// live app — Cold Open moved to the Speech Engine pipeline, which picks its
-// voice via pickColdOpenVoiceKey() in index.html from its own equivalent
-// pool. Left here rather than deleted in case anything still references it,
-// with the same gender fix applied for consistency: tIb1FHpzlwSiTGg6JxF0
-// ("Belle B - Conversational Chatbot Voice") was filed here as female but
-// is labeled male by ElevenLabs' own voice metadata (checked directly via
-// el.voices.get(), not assumed) — moved to the male list.
-const coldOpenVoicesFemale = [
-  '4O1sYUnmtThcBoSBrri7', // Female 1
-  '6fZce9LFNG3iEITDfqZZ', // Female 2
-  'CICpbs1ZGqlhQNbQmCUP', // Female 3
-  'hod33eJyEU4TLqiYFttr', // Female 4
-  '8DzKSPdgEQPaK5vKG0Rs', // Female 5
-  'yj30vwTGJxSHezdAGsv9', // Female 6
-];
-
-const coldOpenVoicesMale = [
-  '1t1EeRixsJrKbiF1zwM6', // Male 1
-  'Gubgw9l4dtIoQA9YZHgx', // Male 2
-  'hIreuBly94QFepU63yel', // Male 3
-  'EitqXD7jgIy0K5Z1zGGp', // Male 4
-  'Ib97zM6uFBc71OWgj75I', // Male 5
-  'wAGzRVkxKEs8La0lmdrE', // Male 6 (new)
-  'tIb1FHpzlwSiTGg6JxF0', // Male 7 — reclassified from the female list above
-];
-
-// Combined pool for backward compat
-const coldOpenVoices = [...coldOpenVoicesFemale, ...coldOpenVoicesMale];
-
-function getRandomColdOpenVoice() {
-  return coldOpenVoices[Math.floor(Math.random() * coldOpenVoices.length)];
-}
-
-function getColdOpenVoiceForGender(gender) {
-  const pool = gender === 'male' ? coldOpenVoicesMale : coldOpenVoicesFemale;
+// Cold Open voices for the legacy /api/coldopen-voice route.
+const coldOpenVoices = [...COLD_OPEN_FEMALE, ...COLD_OPEN_MALE];
+const getColdOpenVoiceForGender = gender => {
+  const pool = gender === 'male' ? COLD_OPEN_MALE : COLD_OPEN_FEMALE;
   return pool[Math.floor(Math.random() * pool.length)];
-}
-
-console.log('Coach voices assigned:', assignedVoices);
-console.log('Cold Open voice pool:', coldOpenVoices.length, 'voices\n');
-
-// ── Speech Engine auto-provisioning ─────────────────────────────────────────
-// Every voice this app needs, derived from the data already above — no
-// separate list to keep in sync. keys match onto SPEECH_ENGINES, the token
-// endpoint's voiceKey, and the /speech-engine/ws/<key> path each engine
-// attaches on.
-const SPEECH_ENGINE_VOICE_DEFS = [
-  ...Object.entries(assignedVoices).map(([key, voiceId]) => ({ key, voiceId })),
-  ...coldOpenVoicesFemale.map((voiceId, i) => ({ key: `coldopen_cf${i + 1}`, voiceId })),
-  ...coldOpenVoicesMale.map((voiceId, i) => ({ key: `coldopen_cm${i + 1}`, voiceId })),
-];
-
-const SPEECH_ENGINE_TTS_DEFAULTS = {
-  modelId: 'eleven_v3_conversational', // expressive/natural, not the flatter-sounding flash models
-  expressiveMode: true,
-  suggestedAudioTags: [
-    { tag: 'warm', description: 'Genuine warmth when encouraging or acknowledging something well said' },
-    { tag: 'curious', description: 'Real curiosity when asking a follow-up question' },
-    { tag: 'thoughtful pause', description: 'A brief natural pause before a considered response' },
-    { tag: 'direct', description: 'Firm, matter-of-fact delivery for blunt feedback' },
-    { tag: 'encouraging', description: 'Light energy lift when the user does something well' },
-  ],
-  stability: 0.4,
-  similarityBoost: 0.78,
-  speed: 1,
 };
 
-// Fetches every existing Speech Engine resource and returns a name -> id
-// map. The API's list({search}) param does NOT actually filter server-side
-// (confirmed directly — querying with a search term that should obviously
-// match returns zero results even when matching resources exist), so this
-// pages through everything and matches names client-side instead of
-// trusting search to work.
-async function fetchAllSpeechEngineNames() {
-  const byName = new Map();
-  let cursor;
-  do {
-    const page = await el.speechEngine.list({ pageSize: 100, cursor });
-    for (const e of page.speechEngines) byName.set(e.name, e.speechEngineId);
-    cursor = page.hasMore ? page.nextCursor : undefined;
-  } while (cursor);
-  return byName;
-}
-
-async function provisionSpeechEngines() {
-  console.log(`Provisioning ${SPEECH_ENGINE_VOICE_DEFS.length} Speech Engine voices (first boot after a change takes longer — creates what's missing, reuses what already exists)...`);
-  let existingByName;
-  try {
-    existingByName = await fetchAllSpeechEngineNames();
-  } catch (err) {
-    console.error('Failed to list existing Speech Engines, will attempt to create all as new:', err.message);
-    existingByName = new Map();
-  }
-
-  const next = {};
-  for (const { key, voiceId } of SPEECH_ENGINE_VOICE_DEFS) {
-    const name = 'Conver Speech Engine — ' + key;
-    const wsUrl = 'wss://conver.services/speech-engine/ws/' + key.toLowerCase();
-    try {
-      const existingId = existingByName.get(name);
-      if (existingId) {
-        next[key] = existingId;
-        continue;
-      }
-      const created = await el.speechEngine.create({
-        name,
-        speechEngine: { wsUrl },
-        tts: { voiceId, ...SPEECH_ENGINE_TTS_DEFAULTS },
-        overrides: { firstMessage: true },
-      });
-      next[key] = created.speechEngineId || created.engineId;
-    } catch (err) {
-      console.error(`Failed to provision Speech Engine for ${key}:`, err.message);
-    }
-  }
-  SPEECH_ENGINES = next;
-  console.log('Speech Engine voices ready:', Object.keys(SPEECH_ENGINES).length, '/', SPEECH_ENGINE_VOICE_DEFS.length);
-}
+// ── Limits ───────────────────────────────────────────────────────────────────
+const L = cfg.limits;
+const limiters = {
+  chat: createWindowLimiter({ windowMs: 60_000, max: L.chatPerMinute }),
+  speak: createWindowLimiter({ windowMs: 60_000, max: L.speakPerMinute }),
+  auth: createWindowLimiter({ windowMs: 15 * 60_000, max: L.authPer15Min }),
+  account: createWindowLimiter({ windowMs: 15 * 60_000, max: L.authPer15Min }),
+  contact: createWindowLimiter({ windowMs: 60 * 60_000, max: L.contactPerHour }),
+  token: createWindowLimiter({ windowMs: 60_000, max: L.tokenPerMinute }),
+  guestVisit: createWindowLimiter({ windowMs: 60 * 60_000, max: L.guestVisitPerHour }),
+  csp: createWindowLimiter({ windowMs: 60_000, max: 30 }),
+};
+const quotas = {
+  guestChat: createDailyQuota({ max: L.guestChatPerDay }),
+  guestVoice: createDailyQuota({ max: L.guestVoicePerDay }),
+  userVoice: createDailyQuota({ max: L.userVoicePerDay }),
+};
+const limit = (name, opts) => limitMiddleware(limiters[name], clientIp, { scope: name, ...opts });
+const ipKey = req => bucketFor(clientIp(req));
+const quotaExceeded = (res, message) => {
+  res.setHeader('Retry-After', String(secondsToUtcMidnight()));
+  return res.status(429).json({ error: message, code: 'daily_quota' });
+};
 
 // ── Text cleaning for TTS ─────────────────────────────────────────────────────
-// Strips markdown, stage directions, and action text so TTS sounds natural
+// Strips markdown and stage directions so speech sounds natural.
 function cleanForTTS(text) {
   return text
-    // Remove ALL asterisk-wrapped content *anything* — stage directions, actions, emphasis
     .replace(/\*[^*]*\*/g, '')
-    // Remove ALL bracket-wrapped content [anything]
     .replace(/\[[^\]]*\]/g, '')
-    // Remove ALL parenthetical actions (anything that looks like stage direction)
     .replace(/\([^)]{1,60}\)/g, '')
-    // Remove markdown bold/italic remnants
     .replace(/\*\*/g, '').replace(/\*/g, '').replace(/_/g, '')
     .replace(/#{1,6}\s/g, '').replace(/`/g, '')
-    // Remove written-out non-speech sounds
     .replace(/\b(ahem|hmm+|mhm|ugh|uh+|um+|er+|heh+|haha|hehe|lol|tsk|pfft|sigh|gasp)\b/gi, '')
-    // Remove leftover punctuation from removed actions
-    .replace(/\s*,\s*,/g, ',').replace(/\s*\.\s*\./g, '.') 
-    // Clean up extra whitespace
+    .replace(/\s*,\s*,/g, ',').replace(/\s*\.\s*\./g, '.')
     .replace(/\n+/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const validCredentials = (email, password) => typeof email === 'string' && email.length <= 254 && EMAIL_RE.test(email.trim())
+  && typeof password === 'string' && password.length >= 6 && password.length <= 128;
+
+// ── Health, readiness, public config, metrics ────────────────────────────────
+// Liveness: the process is up and serving. Use this as Render's health check.
+app.get('/healthz', (req, res) => res.status(shuttingDown ? 503 : 200).json({ status: shuttingDown ? 'shutting_down' : 'ok' }));
+
+// Readiness and dependency status. Guest practice works without accounts,
+// so a dependency outage reports "degraded" rather than failing the probe.
+app.get('/readyz', async (req, res) => {
+  if (supabaseConfigured && (!supabaseHealth.checkedAt || Date.now() - Date.parse(supabaseHealth.checkedAt) > 30_000)) await checkSupabase();
+  const aiStatus = ai.status();
+  const se = speechEngines.status();
+  const aiFailing = aiStatus.lastError && (!aiStatus.lastSuccessAt || aiStatus.lastError.at > aiStatus.lastSuccessAt);
+  const components = {
+    accounts: supabaseConfigured ? (supabaseHealth.ok ? 'ok' : `down (${supabaseHealth.error || 'unknown'})`) : 'not_configured',
+    ai: aiStatus.configured ? (aiFailing ? `degraded (${aiStatus.lastError.code})` : 'ok') : 'not_configured',
+    voice_sessions: se.mode === 'off' ? 'not_configured' : se.phase,
+    tts: cfg.elevenlabs.apiKey ? 'configured' : 'not_configured',
+    deepgram: cfg.deepgram.apiKey ? 'configured' : 'not_configured',
+    email: cfg.resend.apiKey ? 'configured' : 'not_configured',
+  };
+  const degraded = Object.values(components).some(v => /^(down|degraded|failed)/.test(v));
+  res.status(shuttingDown ? 503 : 200).json({
+    status: shuttingDown ? 'shutting_down' : degraded ? 'degraded' : 'ok',
+    components,
+    models: { chat: aiStatus.model, voice: aiStatus.voiceModel },
+    uptime_s: Math.round(process.uptime()),
+  });
+});
+
+// Public, non-secret client configuration. The anon key is designed to be
+// public; row-level security is what protects data.
+app.get('/api/config', (req, res) => {
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  res.json({
+    supabaseUrl: cfg.supabase.url || null,
+    supabaseAnonKey: cfg.supabase.anonKey || null,
+    authRedirectUrl: cfg.supabase.authRedirectUrl,
+    features: {
+      accounts: supabaseConfigured,
+      ai: Boolean(cfg.anthropic.apiKey),
+      voiceSessions: speechEngines.status().available > 0,
+      tts: Boolean(cfg.elevenlabs.apiKey),
+      deepgram: Boolean(cfg.deepgram.apiKey),
+      accountDeletion: supabaseAdmin,
+    },
+  });
+});
+
+// Operator metrics. Answers 404 unless METRICS_TOKEN is set and presented.
+app.get('/internal/metrics', (req, res) => {
+  const token = cfg.security.metricsToken;
+  const given = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  const ok = token && given.length === token.length && crypto.timingSafeEqual(Buffer.from(given), Buffer.from(token));
+  if (!ok) return res.status(404).json({ error: 'Not found' });
+  res.json({
+    ai: ai.metrics(),
+    speechEngines: speechEngines.status(),
+    voiceSessions: voiceStore.size(),
+    limiterKeys: Object.fromEntries(Object.entries(limiters).map(([k, v]) => [k, v.size()])),
+    memoryMb: Math.round(process.memoryUsage().rss / 1e6),
+    uptime_s: Math.round(process.uptime()),
+  });
+});
+
+// CSP violation reports (report-only rollout). Logs the directive and the
+// blocked origin only; never page content.
+app.post('/api/csp-report', limit('csp'), (req, res) => {
+  const r = req.body?.['csp-report'] || (Array.isArray(req.body) ? req.body[0]?.body : req.body) || {};
+  let blocked = String(r['blocked-uri'] || r.blockedURL || '');
+  try { blocked = /^(https?|wss?):/.test(blocked) ? new URL(blocked).origin : blocked.slice(0, 40); } catch { blocked = 'unparseable'; }
+  req.log.warn('csp_violation', { directive: r['violated-directive'] || r.effectiveDirective || null, blocked });
+  res.status(204).end();
+});
+
 // ── Auth routes ───────────────────────────────────────────────────────────────
-app.post('/api/auth/signup', async (req, res) => {
-  const { email, password } = req.body;
-  const { data, error } = await freshAuthClient().auth.signUp({ email, password });
+app.post('/api/auth/signup', limit('auth'), async (req, res) => {
+  const { email, password } = req.body || {};
+  if (!validCredentials(email, password)) return res.status(400).json({ error: 'Enter a valid email and a password of at least 6 characters.' });
+  const { data, error } = await freshAuthClient().auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: cfg.supabase.authRedirectUrl } });
   if (error) return res.status(400).json({ error: error.message });
   res.json({ user: data.user, session: data.session });
 });
 
-app.post('/api/auth/signin', async (req, res) => {
-  const { email, password } = req.body;
-  const { data, error } = await freshAuthClient().auth.signInWithPassword({ email, password });
+app.post('/api/auth/signin', limit('auth'), async (req, res) => {
+  const { email, password } = req.body || {};
+  if (!validCredentials(email, password)) return res.status(400).json({ error: 'Invalid login credentials' });
+  const { data, error } = await freshAuthClient().auth.signInWithPassword({ email: email.trim(), password });
   if (error) return res.status(400).json({ error: error.message });
   res.json({ user: data.user, session: data.session });
+});
+
+// Password-reset email. The answer is the same whether or not the address
+// has an account, so this cannot be used to discover who is registered.
+app.post('/api/auth/recover', limit('auth'), async (req, res) => {
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim() : '';
+  if (!EMAIL_RE.test(email) || email.length > 254) return res.status(400).json({ error: 'Please enter a valid email address.' });
+  const { error } = await freshAuthClient().auth.resetPasswordForEmail(email, { redirectTo: cfg.supabase.authRedirectUrl });
+  if (error) req.log.warn('password_recovery_failed', { status: error.status || null, code: error.code || null });
+  res.json({ success: true, message: 'If that address has an account, a reset link is on its way.' });
 });
 
 app.post('/api/auth/signout', async (req, res) => {
   const token = req.headers.authorization?.replace('Bearer ', '');
-  if (token) await freshAuthClient().auth.admin?.signOut(token);
+  if (token && supabaseAdmin) await freshAuthClient().auth.admin.signOut(token).catch(() => {});
   res.json({ success: true });
 });
 
 // ── User data routes ──────────────────────────────────────────────────────────
-// Temporary debug instrumentation for the iOS "invalid token" investigation
-// (v1.2.2 TestFlight) — logs the token prefix (never the full token) plus
-// the client's build stamp (X-Client-Build, set by the fetch wrapper in
-// index.html) and the *specific* Supabase error, not just "invalid token".
-// This is what tells the three failure modes apart from Render's logs alone,
-// without needing physical access to the device:
-//   - no X-Client-Build header at all / an OLD build id -> the WKWebView is
-//     serving a stale cached copy of index.html, not the deployed one.
-//   - current build id + empty token prefix -> client never attached a
-//     token (authToken was null/undefined when the request fired).
-//   - current build id + a token prefix + a Supabase error -> the token was
-//     genuinely sent but Supabase rejected it (expired/malformed/wrong
-//     project) — the error field says which.
-// Safe to strip once the root cause is confirmed.
 async function requireAuth(req, res, next) {
   const token = req.headers.authorization?.replace('Bearer ', '');
-  const build = req.headers['x-client-build'] || '(no build header — pre-fix client or non-browser caller)';
-  const tokenPrefix = token ? token.slice(0, 10) + '…' : '(none)';
-  if (!token) {
-    console.warn('[authDebug] no token on', req.method, req.path, '| client build:', build);
-    return res.status(401).json({ error: 'Not authenticated' });
-  }
+  if (!token) return res.status(401).json({ error: 'Not authenticated' });
   const { data: { user }, error } = await freshAuthClient().auth.getUser(token);
   if (error || !user) {
-    console.warn('[authDebug] rejected on', req.method, req.path,
-      '| client build:', build,
-      '| token:', tokenPrefix,
-      '| supabase error:', error?.message || '(no user returned, no error)',
-      '| server clock:', new Date().toISOString());
+    // Reason only — never any part of the token.
+    req.log.warn('auth_rejected', { path: req.path, reason: error?.code || error?.status || 'no_user', client_build: String(req.headers['x-client-build'] || 'none').slice(0, 40) });
     return res.status(401).json({ error: 'Invalid token' });
   }
   req.user = user;
   req.token = token;
   next();
 }
+const perUser = req => req.user.id;
 
 app.get('/api/user/stats', requireAuth, async (req, res) => {
   const { data, error } = await supabase
     .from('user_stats').select('*').eq('user_id', req.user.id).single();
   if (error && error.code !== 'PGRST116') return res.status(400).json({ error: error.message });
-  // total_sessions is a counter incremented alongside each session save —
-  // if that increment ever silently failed (a dropped request, an old bug)
-  // while the session row itself still saved fine, the counter permanently
-  // drifts BEHIND the real number of completed sessions with no way to
-  // self-correct. The actual row count in `sessions` is ground truth and
-  // can only ever be >= what really happened, so use it as a floor.
+  // total_sessions can drift behind if an increment was ever lost; the real
+  // row count in `sessions` is a floor for it.
   if (data) {
     const { count } = await supabase
       .from('sessions').select('id', { count: 'exact', head: true }).eq('user_id', req.user.id);
@@ -406,41 +318,22 @@ app.get('/api/user/stats', requireAuth, async (req, res) => {
 });
 
 app.post('/api/user/stats', requireAuth, async (req, res) => {
-  const { stats, allowDecrease } = req.body;
+  const { stats, allowDecrease } = req.body || {};
+  if (stats !== undefined && (typeof stats !== 'object' || Array.isArray(stats) || stats === null)) {
+    return res.status(400).json({ error: 'stats must be an object' });
+  }
   // Server-owned fields go last so a client payload can never redirect the
   // write to another account's row.
   const payload = { ...(stats || {}), user_id: req.user.id, updated_at: new Date().toISOString() };
-  // A stale browser tab (old cached JS, or just a tab that's been open since
-  // before a more recent session elsewhere) holds a lower total_sessions/xp
-  // in memory. Since this endpoint blindly upserted whatever the client
-  // sent, ANY save from that stale tab — even something unrelated like
-  // toggling a setting — silently dragged a correct, higher count back down.
-  // Guard against that by never letting a save regress these two fields,
-  // unless the request explicitly opts out (Clear History / Reset XP &
-  // Level in Settings are the only legitimate reasons to go down).
+  // A stale tab can hold lower counters; never let an ordinary save regress
+  // total_sessions, xp, or (same-day) streak. Clear History / Reset XP opt
+  // out with allowDecrease.
   if (!allowDecrease && (payload.total_sessions !== undefined || payload.xp !== undefined || payload.streak !== undefined)) {
     const { data: existing } = await supabase
       .from('user_stats').select('total_sessions, xp, streak, settings').eq('user_id', req.user.id).maybeSingle();
     if (existing) {
-      if (payload.total_sessions !== undefined) {
-        payload.total_sessions = Math.max(payload.total_sessions || 0, existing.total_sessions || 0);
-      }
-      if (payload.xp !== undefined) {
-        payload.xp = Math.max(payload.xp || 0, existing.xp || 0);
-      }
-      // streak needed the same guard as the two above — saveUserData() fires
-      // unawaited from many places in a session (session-end, updateStreak,
-      // even unrelated settings toggles), so multiple saves can be in flight
-      // at once. Whichever lands last on the server used to win outright,
-      // so a stale save still holding yesterday's lower streak could land
-      // after a fresh increment and silently drag it back down.
-      // Streak legitimately needs to go DOWN too though (missing a day
-      // resets it to 0/1) — that's not staleness, it's real. Tell the two
-      // apart using lastSessionDate: if this save's "last practiced" date
-      // matches what's already stored, nothing about the streak should have
-      // changed since that save, so never let it regress. If the date is
-      // different, this is a genuine new-day update (increment or reset)
-      // and the client's value is trusted as-is.
+      if (payload.total_sessions !== undefined) payload.total_sessions = Math.max(payload.total_sessions || 0, existing.total_sessions || 0);
+      if (payload.xp !== undefined) payload.xp = Math.max(payload.xp || 0, existing.xp || 0);
       if (payload.streak !== undefined) {
         const incomingDate = payload.settings?.lastSessionDate;
         const existingDate = existing.settings?.lastSessionDate;
@@ -451,50 +344,54 @@ app.post('/api/user/stats', requireAuth, async (req, res) => {
     }
   }
   let { error } = await supabase.from('user_stats').upsert(payload, { onConflict: 'user_id' });
-  // user_stats.user_id has a foreign key against profiles — if the one
-  // POST /api/user/profile call at sign-in never fired or failed (a slow
-  // network, a dropped request, anything), EVERY subsequent stats save
-  // (streak, XP, sessions, everything) would fail on this FK constraint
-  // forever, with nothing surfacing it since the client didn't check
-  // response status either. Self-heal by creating the profile row here too
-  // and retrying once, instead of leaving the account permanently stuck.
+  // Self-heal a missing profile row (FK 23503) once, then retry.
   if (error && error.code === '23503') {
-    console.warn('Stats save hit missing profile row for user', req.user.id, '— creating it and retrying');
+    req.log.warn('stats_missing_profile', { action: 'creating profile and retrying' });
     const { error: profileErr } = await supabase.from('profiles').upsert({ id: req.user.id, email: req.user.email }, { onConflict: 'id' });
-    if (!profileErr) {
-      ({ error } = await supabase.from('user_stats').upsert(payload, { onConflict: 'user_id' }));
-    }
+    if (!profileErr) ({ error } = await supabase.from('user_stats').upsert(payload, { onConflict: 'user_id' }));
   }
-  if (error) { console.error('Stats save error:', error); return res.status(400).json({ error: error.message }); }
+  if (error) { req.log.error('stats_save_failed', { code: error.code }); return res.status(400).json({ error: error.message }); }
   res.json({ success: true });
 });
 
+const CLIENT_ID_RE = /^[A-Za-z0-9-]{8,64}$/;
 app.post('/api/user/session', requireAuth, async (req, res) => {
-  const { session } = req.body;
+  const { session } = req.body || {};
   if (!session || typeof session !== 'object' || Array.isArray(session)) {
     return res.status(400).json({ error: 'session object is required' });
   }
   // user_id last: the client must not be able to file a session under someone else.
-  const { id: _ignoredId, ...fields } = session;
-  const { error } = await supabase.from('sessions').insert({ ...fields, user_id: req.user.id });
-  if (error) { console.error('Session save error:', error); return res.status(400).json({ error: error.message }); }
+  const { id: _ignoredId, client_id: clientId, ...fields } = session;
+  const row = { ...fields, user_id: req.user.id };
+  // Idempotency: a retried save carries the same client_id, and the unique
+  // (user_id, client_id) index turns the repeat into a no-op. A database
+  // without that column yet falls back to a plain insert, as before.
+  if (typeof clientId === 'string' && CLIENT_ID_RE.test(clientId)) {
+    const { error } = await supabase.from('sessions')
+      .upsert({ ...row, client_id: clientId }, { onConflict: 'user_id,client_id', ignoreDuplicates: true });
+    if (!error) return res.json({ success: true });
+    if (!['42703', 'PGRST204', '42P10'].includes(error.code)) {
+      req.log.error('session_save_failed', { code: error.code });
+      return res.status(400).json({ error: error.message });
+    }
+  }
+  const { error } = await supabase.from('sessions').insert(row);
+  if (error) { req.log.error('session_save_failed', { code: error.code }); return res.status(400).json({ error: error.message }); }
   res.json({ success: true });
 });
 
 app.get('/api/user/sessions', requireAuth, async (req, res) => {
   const { data, error } = await supabase
     .from('sessions').select('*').eq('user_id', req.user.id)
-    .order('created_at', { ascending: false }).limit(500); // was 50 — History display cap only; real count always comes from user_stats.total_sessions
+    .order('created_at', { ascending: false }).limit(500);
   if (error) return res.status(400).json({ error: error.message });
   res.json({ sessions: data });
 });
 
-// Clear History in Settings. Without this the client-side clear was undone on
-// the next load: GET /api/user/stats raises total_sessions back up to the
-// number of stored session rows, and /api/user/sessions returns them all.
+// Clear History in Settings.
 app.delete('/api/user/sessions', requireAuth, async (req, res) => {
   const { error } = await supabase.from('sessions').delete().eq('user_id', req.user.id);
-  if (error) { console.error('Session clear error:', error); return res.status(400).json({ error: error.message }); }
+  if (error) { req.log.error('session_clear_failed', { code: error.code }); return res.status(400).json({ error: error.message }); }
   res.json({ success: true });
 });
 
@@ -504,32 +401,68 @@ app.post('/api/user/profile', requireAuth, async (req, res) => {
   res.json({ success: true });
 });
 
+// Everything stored about the caller, as one JSON download.
+app.get('/api/user/export', requireAuth, limit('account', { keyFn: perUser }), async (req, res) => {
+  const uid = req.user.id;
+  const [profile, stats] = await Promise.all([
+    supabase.from('profiles').select('*').eq('id', uid).maybeSingle(),
+    supabase.from('user_stats').select('*').eq('user_id', uid).maybeSingle(),
+  ]);
+  for (const r of [profile, stats]) if (r.error) return res.status(400).json({ error: r.error.message });
+  const sessions = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase.from('sessions').select('*').eq('user_id', uid)
+      .order('created_at', { ascending: true }).range(from, from + 999);
+    if (error) return res.status(400).json({ error: error.message });
+    sessions.push(...(data || []));
+    if (!data || data.length < 1000) break;
+  }
+  res.setHeader('Content-Disposition', `attachment; filename="conver-export-${new Date().toISOString().slice(0, 10)}.json"`);
+  res.json({
+    exported_at: new Date().toISOString(),
+    account: { id: uid, email: req.user.email, created_at: req.user.created_at },
+    profile: profile.data || null,
+    stats: stats.data || null,
+    sessions,
+  });
+});
+
+// Permanent account deletion (App Store Guideline 5.1.1(v)). Needs the
+// service-role key: removes the person's rows, then the auth user.
+app.delete('/api/user/account', requireAuth, limit('account', { keyFn: perUser }), async (req, res) => {
+  if (!supabaseAdmin) return res.status(503).json({ error: 'Account deletion is unavailable right now. Please contact support.', code: 'deletion_unavailable' });
+  if (req.body?.confirm !== 'DELETE') return res.status(400).json({ error: 'Type DELETE to confirm.', code: 'confirmation_required' });
+  const uid = req.user.id;
+  for (const [table, col] of [['sessions', 'user_id'], ['user_stats', 'user_id'], ['profiles', 'id']]) {
+    const { error } = await supabase.from(table).delete().eq(col, uid);
+    if (error) {
+      req.log.error('account_delete_failed', { stage: table, code: error.code });
+      return res.status(500).json({ error: 'We could not delete your account. Please try again or contact support.', code: 'deletion_failed' });
+    }
+  }
+  const { error } = await supabase.auth.admin.deleteUser(uid);
+  if (error) {
+    req.log.error('account_delete_failed', { stage: 'auth_user', status: error.status || null });
+    return res.status(500).json({ error: 'Your data was deleted, but closing the sign-in failed. Please try again or contact support.', code: 'deletion_incomplete' });
+  }
+  req.log.info('account_deleted');
+  res.json({ success: true });
+});
+
 // ── Guest visit tracking ─────────────────────────────────────────────────────
-// No auth required — this only ever increments a single counter row, never
-// reads or writes anything tied to a person. Requires the app_stats table
-// (key text primary key, value int8 default 0) to exist in Supabase with a
-// guest_visits row seeded first — see setup notes.
-app.post('/api/guest-visit', async (req, res) => {
+// Increments one anonymous counter (increment_stat in supabase/migrations).
+app.post('/api/guest-visit', limit('guestVisit'), async (req, res) => {
   if (!supabaseConfigured) return res.json({ success: false });
   try {
     const { error: rpcError } = await supabase.rpc('increment_stat', { stat_key: 'guest_visits' });
     if (rpcError) {
-      // Fallback for when the increment_stat SQL function hasn't been
-      // created yet — read the current value and write it back up by one.
-      // (Not atomic like the RPC, so back-to-back guest clicks in the same
-      // instant could race and undercount by one — acceptable for a rough
-      // counter. Blindly upserting value:1 here instead, like a naive
-      // fallback would, silently resets the real count to 1 every time this
-      // path runs, which is the bug this avoids.)
-      const { data: existing } = await supabase
-        .from('app_stats').select('value').eq('key', 'guest_visits').maybeSingle();
-      await supabase
-        .from('app_stats')
-        .upsert({ key: 'guest_visits', value: (existing?.value || 0) + 1 }, { onConflict: 'key' });
+      // Older databases without the function: read-modify-write (not atomic).
+      const { data: existing } = await supabase.from('app_stats').select('value').eq('key', 'guest_visits').maybeSingle();
+      await supabase.from('app_stats').upsert({ key: 'guest_visits', value: (existing?.value || 0) + 1 }, { onConflict: 'key' });
     }
     res.json({ success: true });
   } catch (e) {
-    console.error('Guest visit tracking error:', e);
+    req.log.warn('guest_visit_failed', { error: e.message });
     res.json({ success: false });
   }
 });
@@ -537,8 +470,7 @@ app.post('/api/guest-visit', async (req, res) => {
 app.get('/api/guest-visits', async (req, res) => {
   if (!supabaseConfigured) return res.json({ count: 0 });
   try {
-    const { data } = await supabase
-      .from('app_stats').select('value').eq('key', 'guest_visits').maybeSingle();
+    const { data } = await supabase.from('app_stats').select('value').eq('key', 'guest_visits').maybeSingle();
     res.json({ count: data?.value || 0 });
   } catch (e) {
     res.json({ count: 0 });
@@ -547,314 +479,192 @@ app.get('/api/guest-visits', async (req, res) => {
 
 // ── Voices API ────────────────────────────────────────────────────────────────
 app.get('/api/voices', (req, res) => {
-  res.json({ voices: assignedVoices, coldOpenVoices });
+  res.json({ voices: COACH_VOICES, coldOpenVoices });
 });
-
-// Get a Cold Open voice for the requested gender
 app.get('/api/coldopen-voice', (req, res) => {
-  const gender = req.query.gender || 'female';
+  const gender = req.query.gender === 'male' ? 'male' : 'female';
   res.json({ voiceId: getColdOpenVoiceForGender(gender), gender });
 });
 
-// ── Abuse limits for the paid AI proxies ─────────────────────────────────────
-// /api/chat and /api/speak must stay open to guests (guest practice uses them
-// without an account), so they can't simply require auth. Instead each client
-// IP gets a sliding-window budget, and request sizes are bounded, so the
-// server's keys can't be used as a free general-purpose proxy.
-// The leftmost X-Forwarded-For entry is whatever the client sent, so keying on
-// it lets a caller rotate the header for a fresh budget. Each proxy appends
-// the address it saw, so with N trusted proxies in front of this server the
-// Nth entry from the right is the real client. Set RATE_LIMIT_TRUSTED_HOPS to
-// that N once the hosting topology is confirmed; unset keeps the previous
-// behaviour, so enabling it can't accidentally put every user in one bucket.
-const TRUSTED_HOPS = Math.max(0, parseInt(process.env.RATE_LIMIT_TRUSTED_HOPS, 10) || 0);
-function clientKey(req) {
-  const chain = String(req.headers['x-forwarded-for'] || '').split(',').map(s => s.trim()).filter(Boolean);
-  if (TRUSTED_HOPS > 0) return chain[chain.length - TRUSTED_HOPS] || req.socket.remoteAddress || 'unknown';
-  return chain[0] || req.socket.remoteAddress || 'unknown';
-}
-function rateLimit({ windowMs, max }) {
-  const hits = new Map();
-  setInterval(() => {
-    const cutoff = Date.now() - windowMs;
-    for (const [key, times] of hits) {
-      const fresh = times.filter(t => t > cutoff);
-      if (fresh.length) hits.set(key, fresh); else hits.delete(key);
-    }
-  }, windowMs).unref();
-  return (req, res, next) => {
-    const key = clientKey(req);
-    const now = Date.now();
-    const times = (hits.get(key) || []).filter(t => t > now - windowMs);
-    if (times.length >= max) {
-      res.setHeader('Retry-After', Math.ceil(windowMs / 1000));
-      return res.status(429).json({ error: 'You are going a little fast. Please wait a moment and try again.' });
-    }
-    times.push(now);
-    hits.set(key, times);
-    next();
-  };
-}
-const chatLimiter = rateLimit({ windowMs: 60_000, max: 40 });
-const speakLimiter = rateLimit({ windowMs: 60_000, max: 60 });
+// ── Claude chat ───────────────────────────────────────────────────────────────
+// Open to guests (guest practice uses it), so it is bounded per client:
+// a per-minute window, a daily quota, and request size limits.
 const MAX_CHAT_MESSAGES = 60;
 const MAX_CHAT_CHARS = 60_000;
 const MAX_SPEAK_CHARS = 2_500;
 const VOICE_ID_RE = /^[A-Za-z0-9]{8,40}$/;
 const SPEAK_SPEEDS = { slow: 0.85, normal: 1, fast: 1.15 };
 
-// ── Claude chat ───────────────────────────────────────────────────────────────
-app.post('/api/chat', chatLimiter, async (req, res) => {
-  const { messages, system, maxTokens } = req.body;
-  if (!process.env.ANTHROPIC_API_KEY) return res.status(500).json({ error: 'No Anthropic key' });
+app.post('/api/chat', limit('chat'), async (req, res) => {
+  const { messages, system, maxTokens } = req.body || {};
+  if (!cfg.anthropic.apiKey) return res.status(503).json({ error: 'AI feedback is not configured on this server.', code: 'ai_not_configured' });
   const validMessages = Array.isArray(messages) && messages.length > 0 && messages.length <= MAX_CHAT_MESSAGES
     && messages.every(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string');
   if (!validMessages) return res.status(400).json({ error: 'messages must be a non-empty array of {role, content}' });
-  const totalChars = messages.reduce((n, m) => n + m.content.length, 0) + (typeof system === 'string' ? system.length : 0);
+  if (messages[messages.length - 1].role !== 'user') return res.status(400).json({ error: 'The last message must be from the user.' });
+  if (system !== undefined && system !== null && typeof system !== 'string') return res.status(400).json({ error: 'system must be a string' });
+  const totalChars = messages.reduce((n, m) => n + m.content.length, 0) + (system ? system.length : 0);
   if (totalChars > MAX_CHAT_CHARS) return res.status(413).json({ error: 'That is too long to analyze in one go. Try a shorter response.' });
-  try {
-    // Capped client override — callers with larger structured JSON output
-    // (e.g. Mock Interview's 7-question debrief) can ask for more than the
-    // 1000-token default without every other caller's request changing.
-    const tokens = Math.min(Math.max(parseInt(maxTokens) || 1000, 1), 4000);
-    const body = { model: 'claude-sonnet-4-5', max_tokens: tokens, messages };
-    if (typeof system === 'string' && system) body.system = system;
-    const response = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': process.env.ANTHROPIC_API_KEY,
-        'anthropic-version': '2023-06-01'
-      },
-      body: JSON.stringify(body),
-    });
-    if (!response.ok) { const err = await response.text(); return res.status(response.status).json({ error: err }); }
-    const data = await response.json();
-    res.json({ text: data.content.map(i => i.text || '').join('') });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
+  if (!quotas.guestChat.take(ipKey(req))) return quotaExceeded(res, 'You have reached today\'s practice limit on this network. Please come back tomorrow.');
+
+  // Output budget the caller may ask for (debriefs need more than 1000).
+  const tokens = Math.min(Math.max(parseInt(maxTokens, 10) || 1000, 1), 4000);
+  const abort = new AbortController();
+  res.on('close', () => { if (!res.writableEnded) abort.abort(); });
+  const result = await ai.complete({ system: system || undefined, messages, maxTokens: tokens, signal: abort.signal });
+  res.json({ text: result.text });
 });
 
 // ── ElevenLabs TTS ────────────────────────────────────────────────────────────
-app.post('/api/speak', speakLimiter, async (req, res) => {
-  const { text, coach, voiceId: overrideVoiceId, speed } = req.body;
-  if (!process.env.ELEVENLABS_API_KEY) return res.status(500).json({ error: 'No ElevenLabs key' });
+async function fetchWithTimeout(url, init, ms) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), ms);
+  try { return await fetch(url, { ...init, signal: ctrl.signal }); } finally { clearTimeout(t); }
+}
+// Provider failures never echo the provider's response body to the client.
+function providerFailure(req, res, provider, status, what) {
+  req.log.warn('provider_error', { provider, upstream_status: status });
+  if (status === 429) { res.setHeader('Retry-After', '10'); return res.status(503).json({ error: `${what} is busy right now. Please try again in a moment.`, code: 'provider_busy' }); }
+  return res.status(503).json({ error: `${what} is temporarily unavailable.`, code: 'provider_unavailable' });
+}
+
+app.post('/api/speak', limit('speak'), async (req, res) => {
+  const { text, coach, voiceId: overrideVoiceId, speed } = req.body || {};
+  if (!cfg.elevenlabs.apiKey) return res.status(503).json({ error: 'Voice playback is not configured (ElevenLabs).', code: 'tts_not_configured' });
   if (typeof text !== 'string' || !text.trim()) return res.status(400).json({ error: 'No text' });
   if (text.length > MAX_SPEAK_CHARS) return res.status(413).json({ error: 'Text too long to speak' });
-  // voiceId is interpolated into the upstream URL path: only accept a plain
-  // ElevenLabs id, never anything that could traverse to another endpoint.
+  // voiceId is interpolated into the upstream URL path: only a plain id.
   if (overrideVoiceId !== undefined && overrideVoiceId !== null && overrideVoiceId !== '' && !VOICE_ID_RE.test(String(overrideVoiceId))) {
     return res.status(400).json({ error: 'Invalid voice' });
   }
-
-  // Use override voiceId (for Cold Open) or fall back to coach voice
-  const voiceId = overrideVoiceId || assignedVoices[coach] || assignedVoices.Blaze;
-
-  // Clean text — strips markdown AND stage directions like *coughs* [laughs] etc.
+  const voiceId = overrideVoiceId || COACH_VOICES[coach] || COACH_VOICES.Blaze;
   const clean = cleanForTTS(text);
-
   if (!clean) return res.status(400).json({ error: 'No speakable text after cleaning' });
 
+  let response;
   try {
-    const response = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}/stream`, {
+    response = await fetchWithTimeout(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}/stream`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'xi-api-key': process.env.ELEVENLABS_API_KEY,
-        'Accept': 'audio/mpeg'
-      },
+      headers: { 'Content-Type': 'application/json', 'xi-api-key': cfg.elevenlabs.apiKey, Accept: 'audio/mpeg' },
       body: JSON.stringify({
         text: clean,
         model_id: 'eleven_flash_v2_5',
-        voice_settings: {
-          stability: 0.5,
-          similarity_boost: 0.8,
-          style: 0.0,
-          use_speaker_boost: false,
-          // Settings → Voice speed. The client always sent it; it was ignored.
-          // ElevenLabs accepts 0.7–1.2.
-          speed: SPEAK_SPEEDS[speed] || 1
-        },
-        optimize_streaming_latency: 4
+        voice_settings: { stability: 0.5, similarity_boost: 0.8, style: 0.0, use_speaker_boost: false, speed: SPEAK_SPEEDS[speed] || 1 },
+        optimize_streaming_latency: 4,
       }),
-    });
-    if (!response.ok) {
-      const err = await response.text();
-      return res.status(response.status).json({ error: err });
-    }
-    res.setHeader('Content-Type', 'audio/mpeg');
-    res.setHeader('Transfer-Encoding', 'chunked');
-    res.setHeader('X-Accel-Buffering', 'no');
-    response.body.pipe(res);
+    }, cfg.elevenlabs.timeoutMs);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    return providerFailure(req, res, 'elevenlabs_tts', err.name === 'AbortError' ? 'timeout' : 'network', 'Voice playback');
   }
+  if (!response.ok) return providerFailure(req, res, 'elevenlabs_tts', response.status, 'Voice playback');
+  res.setHeader('Content-Type', 'audio/mpeg');
+  res.setHeader('X-Accel-Buffering', 'no');
+  response.body.on('error', () => res.destroy());
+  response.body.pipe(res);
 });
 
 // ── ElevenLabs STT token ──────────────────────────────────────────────────────
-app.post('/api/stt-token', requireAuth, async (req, res) => {
-  if (!process.env.ELEVENLABS_API_KEY) return res.status(500).json({ error: 'No ElevenLabs API key' });
+app.post('/api/stt-token', requireAuth, limit('token', { keyFn: perUser }), async (req, res) => {
+  if (!cfg.elevenlabs.apiKey) return res.status(503).json({ error: 'Speech recognition is not configured.', code: 'stt_not_configured' });
+  let response;
   try {
-    const response = await fetch('https://api.elevenlabs.io/v1/convai/tokens', {
+    response = await fetchWithTimeout('https://api.elevenlabs.io/v1/convai/tokens', {
+      method: 'POST', headers: { 'xi-api-key': cfg.elevenlabs.apiKey, 'Content-Type': 'application/json' },
+    }, cfg.elevenlabs.timeoutMs);
+  } catch (err) {
+    return providerFailure(req, res, 'elevenlabs_stt', 'network', 'Speech recognition');
+  }
+  if (!response.ok) return providerFailure(req, res, 'elevenlabs_stt', response.status, 'Speech recognition');
+  const data = await response.json();
+  res.json({ token: data.token });
+});
+
+// Deepgram temporary key, so the permanent key never reaches the browser.
+// Never falls back to the permanent key on failure.
+let deepgramProjectId = cfg.deepgram.projectId || null;
+app.get('/api/deepgram-token', requireAuth, limit('token', { keyFn: perUser }), async (req, res) => {
+  if (!cfg.deepgram.apiKey) return res.status(404).json({ error: 'Deepgram not configured', code: 'deepgram_not_configured' });
+  const auth = { Authorization: `Token ${cfg.deepgram.apiKey}` };
+  try {
+    if (!deepgramProjectId) {
+      const r = await fetchWithTimeout('https://api.deepgram.com/v1/projects', { headers: auth }, 10_000);
+      if (!r.ok) return providerFailure(req, res, 'deepgram', r.status, 'Speech recognition');
+      deepgramProjectId = (await r.json()).projects?.[0]?.project_id || null;
+      if (!deepgramProjectId) return providerFailure(req, res, 'deepgram', 'no_project', 'Speech recognition');
+    }
+    const r = await fetchWithTimeout(`https://api.deepgram.com/v1/projects/${encodeURIComponent(deepgramProjectId)}/keys`, {
       method: 'POST',
-      headers: {
-        'xi-api-key': process.env.ELEVENLABS_API_KEY,
-        'Content-Type': 'application/json'
-      }
-    });
-    if (!response.ok) { const err = await response.text(); return res.status(response.status).json({ error: err }); }
-    const data = await response.json();
-    res.json({ token: data.token });
+      headers: { ...auth, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ comment: 'Conver temp key', scopes: ['usage:write'], time_to_live_in_seconds: cfg.deepgram.tokenTtlSeconds }),
+    }, 10_000);
+    if (!r.ok) return providerFailure(req, res, 'deepgram', r.status, 'Speech recognition');
+    const key = (await r.json()).key?.key;
+    if (!key) return providerFailure(req, res, 'deepgram', 'malformed', 'Speech recognition');
+    res.json({ key });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    return providerFailure(req, res, 'deepgram', err.name === 'AbortError' ? 'timeout' : 'network', 'Speech recognition');
   }
 });
 
-// Deepgram temporary token — keeps the permanent API key off the client.
-// Unlike the ElevenLabs token flow above, deliberately does NOT fall back to
-// sending the raw DEEPGRAM_API_KEY if temp-key creation fails — that key
-// grants full account access, and shipping it to the browser would let
-// anyone who opens dev tools steal it and run up charges. On any failure
-// here the client just falls back to the next STT engine instead.
-app.get('/api/deepgram-token', requireAuth, async (req, res) => {
-  if (!process.env.DEEPGRAM_API_KEY) {
-    return res.status(404).json({ error: 'Deepgram not configured' });
+// ── Speech Engine tokens (Voice Session / Cold Open / Debate) ────────────────
+// Members send the prompt their mode builds (bounded, allow-listed mode and
+// voice); guests send only allow-listed choices and the server writes the
+// prompt (lib/voiceSessions.js). Both are quota- and time-limited.
+async function issueVoiceToken(req, res, user) {
+  const { meta, error } = buildMeta({ body: req.body || {}, user, cfg });
+  if (error) return res.status(400).json({ error });
+  const engineId = speechEngines.engineFor(meta.voiceKey);
+  if (!engineId) return res.status(503).json({ error: 'Live voice sessions are unavailable right now. Please try again later.', code: 'voice_unavailable' });
+  const quotaOk = user ? quotas.userVoice.take(user.id) : quotas.guestVoice.take(ipKey(req));
+  if (!quotaOk) {
+    return quotaExceeded(res, user ? 'You have reached today\'s live voice session limit.' : 'Guest voice sessions are limited each day. Create a free account to keep practicing.');
   }
+  let response;
   try {
-    const projectsRes = await fetch('https://api.deepgram.com/v1/projects', {
-      headers: { 'Authorization': `Token ${process.env.DEEPGRAM_API_KEY}` }
-    });
-    if (!projectsRes.ok) throw new Error('Failed to list Deepgram projects');
-    const projectsData = await projectsRes.json();
-    const projectId = projectsData.projects?.[0]?.project_id;
-    if (!projectId) throw new Error('No Deepgram project found');
-
-    const tokenRes = await fetch(`https://api.deepgram.com/v1/projects/${projectId}/keys`, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Token ${process.env.DEEPGRAM_API_KEY}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        comment: 'Conver temp key',
-        scopes: ['usage:write'],
-        time_to_live_in_seconds: 3600
-      })
-    });
-    if (!tokenRes.ok) throw new Error('Failed to create Deepgram temp key');
-    const tokenData = await tokenRes.json();
-    if (!tokenData.key?.key) throw new Error('Deepgram temp key response missing key');
-    res.json({ key: tokenData.key.key });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// ── ElevenLabs Speech Engine token (Voice Session / Cold Open / Debate) ────────
-// The client builds the same mode-appropriate system prompt it already knows
-// how to build (coach persona, scenario, briefing, framework — all the logic
-// already in index.html for these 3 modes) and sends the rendered text here
-// once per session, rather than this endpoint trying to duplicate that
-// client-side prompt-construction logic server-side. Per-turn dynamics (tone,
-// debate round) get layered on top server-side in augmentSystemPrompt() above,
-// recomputed fresh from the live transcript each turn.
-app.post('/api/speech-engine-token', requireAuth, async (req, res) => {
-  const { mode, systemPrompt, maxRounds, voiceKey } = req.body;
-  if (!mode || !systemPrompt) {
-    return res.status(400).json({ error: 'mode and systemPrompt are required' });
-  }
-  const engineId = SPEECH_ENGINES[voiceKey] || SPEECH_ENGINES.Blaze;
-  if (!engineId) {
-    return res.status(500).json({ error: 'Speech Engine not configured' });
-  }
-  try {
-    const response = await el.conversationalAi.conversations.getWebrtcToken({
+    response = await el.conversationalAi.conversations.getWebrtcToken({
       agentId: engineId,
-      participantName: req.user.id,
+      // Opaque per-session label: no user id or email goes to the provider.
+      participantName: (user ? 'member-' : 'guest-') + crypto.randomBytes(5).toString('hex'),
     });
-    // getWebrtcToken() already returns the conversationId this token will
-    // resolve to — store metadata under that real ID now, so onInit/
-    // onTranscript (which only ever see conversationId, not this token) can
-    // look it up directly. No guessing, no "pending:" placeholder key.
-    sessionMeta.set(response.conversationId, { mode, systemPrompt, maxRounds });
-    setTimeout(() => sessionMeta.delete(response.conversationId), 30 * 60 * 1000);
-    res.json({ token: response.token, conversationId: response.conversationId });
   } catch (err) {
-    console.error('Speech Engine token error:', err);
-    res.status(500).json({ error: 'Failed to generate token' });
+    req.log.warn('provider_error', { provider: 'elevenlabs_speech_engine', upstream_status: err?.statusCode || null });
+    return res.status(503).json({ error: 'Live voice sessions are unavailable right now. Please try again later.', code: 'voice_unavailable' });
   }
-});
-
-// ── ElevenLabs Speech Engine token (Guest mode) ─────────────────────────────
-// Same mechanism as /api/speech-engine-token above, but reachable with no
-// Supabase session at all — guest mode never has an authToken to send, so
-// requireAuth would reject every request. Unlike the authed route, this one
-// does NOT trust the client for mode/systemPrompt/voiceKey: a fixed guest
-// prompt and Blaze (the default coach voice) are hardcoded server-side, so an
-// unauthenticated caller can't use this endpoint to make an arbitrary Speech
-// Engine agent talk under a different persona.
-const GUEST_SYSTEM_PROMPT = "You are Blaze, an energetic, encouraging conversation coach. You're talking with a guest who hasn't created an account yet, so keep things light, welcoming, and low-pressure — this is a quick taste of what Conver can do, not a full coaching session. Ask questions, listen actively, and give short, warm, practical feedback on how they communicate. Keep your responses concise and conversational.";
-app.post('/api/speech-engine-token-guest', async (req, res) => {
-  const engineId = SPEECH_ENGINES.Blaze;
-  if (!engineId) {
-    return res.status(500).json({ error: 'Speech Engine not configured' });
-  }
-  try {
-    const response = await el.conversationalAi.conversations.getWebrtcToken({
-      agentId: engineId,
-      participantName: 'guest-' + Math.random().toString(36).slice(2, 10),
-    });
-    sessionMeta.set(response.conversationId, { mode: 'guest', systemPrompt: GUEST_SYSTEM_PROMPT, maxRounds: undefined });
-    setTimeout(() => sessionMeta.delete(response.conversationId), 30 * 60 * 1000);
-    res.json({ token: response.token, conversationId: response.conversationId });
-  } catch (err) {
-    console.error('Speech Engine guest token error:', err);
-    res.status(500).json({ error: 'Failed to generate token' });
-  }
-});
+  voiceStore.set(response.conversationId, meta);
+  req.log.info('voice_token_issued', { mode: meta.mode, voice: meta.voiceKey, guest: meta.guest });
+  res.json({ token: response.token, conversationId: response.conversationId, maxMinutes: Math.round(meta.maxMs / 60_000) });
+}
+app.post('/api/speech-engine-token', requireAuth, limit('token', { keyFn: perUser }), (req, res) => issueVoiceToken(req, res, req.user));
+app.post('/api/speech-engine-token-guest', limit('token'), (req, res) => issueVoiceToken(req, res, null));
 
 // ── Contact Form ─────────────────────────────────────────────
 const { Resend } = require('resend');
 
-app.post('/api/contact', async (req, res) => {
-  const { name, email, topic, message } = req.body;
-
-  if (!name?.trim() || !email?.trim() || !message?.trim()) {
+app.post('/api/contact', limit('contact'), async (req, res) => {
+  const { name, email, topic, message, website } = req.body || {};
+  // Honeypot: a field people never see. Submissions that fill it are refused.
+  if (website) { req.log.warn('contact_honeypot'); return res.status(400).json({ error: 'Message could not be sent.' }); }
+  if (typeof name !== 'string' || typeof email !== 'string' || typeof message !== 'string' || !name.trim() || !email.trim() || !message.trim()) {
     return res.status(400).json({ error: 'Name, email, and message are required.' });
   }
-  if (message.length > 2000) {
-    return res.status(400).json({ error: 'Message too long — max 2000 characters.' });
-  }
-  if (name.length > 120 || email.length > 254 || (topic && String(topic).length > 80)) {
-    return res.status(400).json({ error: 'One of the fields is too long.' });
-  }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-    return res.status(400).json({ error: 'Please enter a valid email address.' });
-  }
-  // Everything below lands in an HTML email; escape user text so a message
-  // can't inject markup or links into the inbox view.
+  if (message.length > 2000) return res.status(400).json({ error: 'Message too long — max 2000 characters.' });
+  if (name.length > 120 || email.length > 254 || (topic && String(topic).length > 80)) return res.status(400).json({ error: 'One of the fields is too long.' });
+  if (!EMAIL_RE.test(email.trim())) return res.status(400).json({ error: 'Please enter a valid email address.' });
+  // Everything below lands in an HTML email; escape user text.
   const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const safe = { name: esc(name.trim()), email: esc(email.trim()), topic: esc(topic || 'General'), message: esc(message) };
 
-  if (!process.env.RESEND_API_KEY) {
-    console.error('Contact form error: RESEND_API_KEY is not set');
+  if (!cfg.resend.apiKey) {
+    req.log.error('contact_not_configured');
     return res.status(500).json({ error: 'Email not configured.' });
   }
-
   try {
-    // Constructed inside the try block — the Resend SDK throws synchronously
-    // on a missing/malformed key, and since this is an async handler that
-    // throw becomes an unhandled promise rejection Express never sees,
-    // which crashes the whole Node process (not just this request). The
-    // env-var guard above should already catch the "missing key" case, but
-    // this keeps any other constructor failure from taking the site down too.
-    const resend = new Resend(process.env.RESEND_API_KEY);
-    await resend.emails.send({
-      from: 'Conver <onboarding@resend.dev>',
-      to: 'appconver@gmail.com',
-      replyTo: email,
-      subject: `[Conver] ${String(topic || 'General').replace(/[\r\n]/g, ' ')} — from ${name.trim().replace(/[\r\n]/g, ' ')}`,
+    const resend = new Resend(cfg.resend.apiKey);
+    const { error } = await resend.emails.send({
+      from: cfg.resend.from,
+      to: cfg.resend.to,
+      replyTo: email.trim(),
+      subject: `[Conver] ${String(topic || 'General').replace(/[\r\n]/g, ' ').slice(0, 80)} — from ${name.trim().replace(/[\r\n]/g, ' ')}`,
       html: `
         <div style="font-family:sans-serif;max-width:560px">
           <h2 style="color:#2e3727">New Conver Contact Form</h2>
@@ -865,125 +675,78 @@ app.post('/api/contact', async (req, res) => {
           <p><strong>Message:</strong></p>
           <div style="background:#f5f5f5;padding:16px;border-radius:8px;white-space:pre-wrap">${safe.message}</div>
         </div>
-      `
+      `,
     });
+    if (error) throw new Error(error.name || 'send_failed');
     res.json({ success: true });
   } catch (err) {
-    console.error('Contact form error:', err);
+    req.log.error('contact_send_failed', { error: err.message });
     res.status(500).json({ error: 'Failed to send message.' });
   }
 });
 
 // ── Routing ───────────────────────────────────────────────────────────────────
-app.get('/', (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'landing.html'));
-});
-
-app.get('/app', (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'index.html'));
-});
-
-// Unknown API paths are a client bug, not a page: answer JSON 404 instead of
-// sending index.html, which callers would then fail to parse as JSON.
+app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'public', 'landing.html')));
+app.get('/app', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
+// Unknown API paths answer JSON 404, not the app shell.
 app.all('/api/*', (req, res) => res.status(404).json({ error: 'Not found' }));
-
-app.get('*', (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'index.html'));
-});
+app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 
 // eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {
-  console.error('Unhandled route error on', req.method, req.path, '-', err?.message || err);
-  if (res.headersSent) return;
+  if (err instanceof AiError) {
+    if (err.code === 'ai_aborted') { if (!res.headersSent) res.status(499).end(); return; }
+    if (err.retryAfter) res.setHeader('Retry-After', String(err.retryAfter));
+    return res.status(err.status).json({ error: err.message, code: err.code });
+  }
   const status = err?.type === 'entity.too.large' ? 413 : (err?.status && err.status < 500 ? err.status : 500);
+  (req.log || logger)[status >= 500 ? 'error' : 'warn']('route_error', { method: req.method, path: req.path, status, error: err?.message || String(err) });
+  if (res.headersSent) return;
   res.status(status).json({ error: status === 500 ? 'Something went wrong on our side. Please try again.' : (err.message || 'Bad request') });
 });
 
+// ── Server lifecycle ─────────────────────────────────────────────────────────
 const httpServer = http.createServer(app);
-// Each Speech Engine attach() adds its own 'upgrade' listener to route its
-// own WS path — one per voice, legitimately (SPEECH_ENGINE_VOICE_DEFS.length
-// currently: one per coach + one per Cold Open pool voice), comfortably past
-// Node's default max-listeners warning threshold of 10. Real, expected count
-// here, not a leak. Sized off SPEECH_ENGINE_VOICE_DEFS (fixed at file load)
-// rather than SPEECH_ENGINES (still empty here — populated later, async, at
-// the top of startServer()) so this is correct on the very first boot.
-httpServer.setMaxListeners(SPEECH_ENGINE_VOICE_DEFS.length + 10);
+// One upgrade listener per attached voice engine.
+httpServer.setMaxListeners(64);
+httpServer.headersTimeout = 65_000;
+httpServer.keepAliveTimeout = 61_000;
 
-// Every engine shares this exact handler — the LLM/prompt logic doesn't
-// care which physical engine (i.e. which fixed voice) carried the
-// connection, only session.conversationId, which is unique regardless.
-const speechEngineHandler = {
-  debug: false,
-  onInit(conversationId, session) {
-    console.log('Speech Engine session started:', conversationId, sessionMeta.has(conversationId) ? '(meta found)' : '(NO META — token endpoint was skipped or meta already expired)');
-  },
-  async onTranscript(transcript, signal, session) {
-    const meta = sessionMeta.get(session.conversationId);
-    if (!meta) {
-      // No metadata means this connection didn't come through our own
-      // /api/speech-engine-token endpoint (or it expired) — nothing
-      // safe to do except decline to respond.
-      console.error('Speech Engine transcript with no session metadata:', session.conversationId);
-      return;
-    }
-    const messages = transcript.map(m => ({
-      role: m.role === 'agent' ? 'assistant' : 'user',
-      content: m.content,
-    }));
-    try {
-      const stream = await anthropic.messages.create({
-        model: 'claude-sonnet-4-5',
-        max_tokens: 1024,
-        system: augmentSystemPrompt(meta, transcript),
-        messages,
-        stream: true,
-      }, { signal });
-      await session.sendResponse(stream);
-    } catch (err) {
-      if (err?.name === 'AbortError') return; // user interrupted — expected, not an error
-      console.error('Speech Engine LLM error:', err);
-      await session.sendResponse('Sorry, I had trouble responding — could you say that again?');
-    }
-  },
-  onClose(session) {
-    sessionMeta.delete(session.conversationId);
-  },
-  onDisconnect(session) {
-    sessionMeta.delete(session.conversationId);
-  },
-  onError(err, session) {
-    console.error('Speech Engine error:', err);
-  },
-};
+async function attachSpeechEngines() {
+  await speechEngines.discover();
+  if (shuttingDown) return;
+  speechEngines.attach(httpServer, engineKey => createHandler({ engineKey, store: voiceStore, ai, logger: logger.child({ component: 'speech_engine' }) }));
+}
 
-async function startServer() {
-  if (process.env.ELEVENLABS_API_KEY) {
-    await provisionSpeechEngines();
-  } else {
-    console.log('ELEVENLABS_API_KEY not set — Speech Engine voices not provisioned (Voice Session/Cold Open/Debate will report an error until configured)');
-  }
-
-  const entries = Object.entries(SPEECH_ENGINES).filter(([, id]) => !!id);
-  if (entries.length) {
-    for (const [voiceKey, engineId] of entries) {
-      const wsPath = '/speech-engine/ws/' + voiceKey.toLowerCase();
-      try {
-        const engine = await el.speechEngine.get(engineId);
-        engine.attach(httpServer, wsPath, speechEngineHandler);
-        console.log(`Speech Engine attached: ${voiceKey} -> ${wsPath}`);
-      } catch (err) {
-        // App still starts — this one voice's Speech Engine path will fail
-        // per-request (the token endpoint returns 500) rather than the
-        // whole server refusing to boot over one misconfigured voice.
-        console.error(`Failed to attach Speech Engine for ${voiceKey}:`, err.message);
-      }
-    }
-  }
-
-  httpServer.listen(PORT, () => {
-    console.log(`\nConver running at http://localhost:${PORT}\n`);
-    console.log('ElevenLabs voices loaded\n');
+function startServer() {
+  httpServer.listen(cfg.port, () => {
+    logger.info('listening', { port: cfg.port, origin: cfg.appOrigin });
+    // Dependency checks run after the server accepts traffic, so a slow or
+    // failing provider never blocks boot.
+    checkSupabase().then(s => {
+      if (!supabaseConfigured) logger.warn('supabase_not_configured', { effect: 'account routes answer 503; guest practice works' });
+      else if (s.ok) logger.info('supabase_ok');
+      else logger.error('supabase_unreachable', { error: s.error });
+    });
+    if (el && cfg.speechEngine.mode !== 'off') attachSpeechEngines().catch(err => logger.error('speech_engine_setup_failed', { error: err.message }));
+    else logger.info('speech_engines_disabled', { reason: el ? 'SPEECH_ENGINE_MODE=off' : 'ELEVENLABS_API_KEY not set' });
   });
 }
+
+function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  logger.info('shutdown_started', { signal });
+  const force = setTimeout(() => { logger.warn('shutdown_forced'); process.exit(0); }, cfg.shutdownGraceMs);
+  force.unref();
+  Promise.allSettled([
+    speechEngines.close(),
+    new Promise(resolve => httpServer.close(resolve)),
+  ]).then(() => { logger.info('shutdown_complete'); process.exit(0); });
+  httpServer.closeIdleConnections?.();
+}
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('unhandledRejection', err => logger.error('unhandled_rejection', { error: err?.message || String(err) }));
 
 startServer();

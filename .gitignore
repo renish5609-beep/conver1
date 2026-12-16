@@ -3,3 +3,11 @@ node_modules/
 
 # Local working files (raw screenshots, scratch output)
 scratch/
+.env.*
+!.env.example
+*.pem
+*.p12
+*.p8
+*.mobileprovision
+*.keystore
+supabase/.temp/

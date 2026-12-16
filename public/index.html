@@ -6971,9 +6971,12 @@ function updateSpeechEngineOverlayUI(status) {
 }
 
 class SpeechEngineSession {
-  constructor({ mode, systemPrompt, firstMessage, maxRounds, voiceKey, onStatus, onMessage, onError }) {
+  constructor({ mode, systemPrompt, firstMessage, maxRounds, voiceKey, guest, onStatus, onMessage, onError }) {
     this.mode = mode;
     this.systemPrompt = systemPrompt;
+    // Guests never send a prompt: only these allow-listed choices, from
+    // which the server writes the persona itself (lib/voiceSessions.js).
+    this.guest = guest || {};
     this.firstMessage = firstMessage;
     this.maxRounds = maxRounds;
     // Which coach/character voice this session should speak as — Blaze,
@@ -7000,18 +7003,19 @@ class SpeechEngineSession {
     probe.getTracks().forEach(t => t.stop());
     if (this.cancelled) return;
 
-    // Guest mode never has an authToken — /api/speech-engine-token requires
-    // one (401s without it), so guests hit the dedicated no-auth endpoint
-    // instead. That endpoint ignores mode/systemPrompt/voiceKey and always
-    // uses a fixed guest prompt + the default Blaze coach voice.
+    // Members send the prompt their mode built; guests use the no-auth
+    // endpoint, which accepts only the mode, an allow-listed voice and short
+    // scenario fields, and writes the persona server-side.
     const endpoint = authToken ? '/api/speech-engine-token' : '/api/speech-engine-token-guest';
+    const payload = authToken
+      ? { mode: this.mode, systemPrompt: this.systemPrompt, maxRounds: this.maxRounds, voiceKey: this.voiceKey }
+      : { mode: this.mode, maxRounds: this.maxRounds, voiceKey: this.voiceKey, guest: this.guest };
     const res = await fetch(endpoint, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer ' + (authToken || ''),
-      },
-      body: JSON.stringify({ mode: this.mode, systemPrompt: this.systemPrompt, maxRounds: this.maxRounds, voiceKey: this.voiceKey }),
+      headers: authToken
+        ? { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + authToken }
+        : { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
     });
     if (!res.ok) {
       const e = await res.json().catch(() => ({ error: res.statusText }));
@@ -8876,7 +8880,8 @@ VOICE RULES — CRITICAL:
     mode: 'voice',
     systemPrompt,
     firstMessage: opening,
-    voiceKey: coach, // 'Blaze'/'Echo'/'Sage'/'Nova'/'Rex'/'Luna' — matches SPEECH_ENGINES on the server
+    voiceKey: coach, // 'Blaze'/'Echo'/'Sage'/'Nova'/'Rex'/'Luna' — matches the server's engine keys
+    guest: { topic: S.briefing?.improve || S.scenario || '' },
     onStatus: updateSpeechEngineOverlayUI,
     onMessage(role, text) {
       const isUser = role === 'user';
@@ -9874,6 +9879,7 @@ async function startDebateVoice() {
     firstMessage: opener,
     maxRounds,
     voiceKey: debateCoachB, // the opponent's voice — debateCoachA (user's own coach) doesn't speak in this mode
+    guest: { topic: debateTopic || '', side: debateSide === 'against' ? 'against' : 'for' },
     onStatus: updateSpeechEngineOverlayUI,
     onMessage(role, text) {
       const isUser = role === 'user';
@@ -11186,6 +11192,7 @@ async function startColdOpenVoice(scenario) {
     // fixed voice per gender). Pool members match SPEECH_ENGINES on the
     // server exactly (coldopen_cf1..cf6, coldopen_cm1..cm7).
     voiceKey: pickColdOpenVoiceKey(coState.charGender),
+    guest: { person: scenario.person, role: scenario.role, setup: scenario.setup },
     onStatus: updateSpeechEngineOverlayUI,
     onMessage(role, text) {
       const isUser = role === 'user';
