@@ -3512,7 +3512,7 @@ h1, h2, h3 {
         <div class="section-head"><h2>Warmup</h2><p>Speak your answer out loud. Get a quick score and one thing to focus on for today.</p></div>
 
         <!-- Setup -->
-        <div id="wu-setup-screen" style="max-width:640px;margin:0 auto">
+        <div id="wu-setup-screen" class="ds-narrow">
           <div class="panel" style="margin-bottom:16px">
             <div class="panel-title">Generate a Question</div>
             <div class="form-group">
@@ -3587,9 +3587,9 @@ h1, h2, h3 {
             </div>
             <div>
               <div class="daily-streak-card" style="margin-bottom:14px">
-                <div style="font-size:10px;color:var(--muted);letter-spacing:1.5px;text-transform:uppercase;font-family:'DM Mono',monospace;margin-bottom:10px">Challenge Streak</div>
+                <div class="ds-stat-label">Challenge streak</div>
                 <div class="daily-streak-num" id="daily-streak">0</div>
-                <div style="font-size:11px;color:var(--muted);font-family:'DM Mono',monospace;margin-top:4px">days in a row</div>
+                <div class="ds-stat-sub">days in a row</div>
               </div>
               <div class="daily-focus-card">
                 <div class="daily-focus-title">Your Focus Areas</div>
@@ -3671,7 +3671,7 @@ h1, h2, h3 {
             </div>
           </div>
           <div>
-            <div class="panel" style="margin-bottom:14px"><div class="panel-title">Session Context</div><div id="companion-ctx" style="font-size:13px;color:var(--muted2);line-height:1.7">No briefing. <span style="color:var(--accent3);cursor:pointer;text-decoration:underline" onclick="navTo('briefing')">Add one →</span></div></div>
+            <div class="panel" style="margin-bottom:14px"><div class="panel-title">Session Context</div><div id="companion-ctx" style="font-size:13px;color:var(--muted2);line-height:1.7">No briefing yet. <button type="button" class="ds-link-btn" onclick="navTo('briefing')">Add a briefing</button></div></div>
             <div class="panel"><div class="panel-title">Quick Prompts</div>
               <div class="quick-prompts">
                 <button class="btn-ghost" onclick="injectPrompt('Give me a tough question to practice right now.')">Throw me a tough question</button>
@@ -3688,7 +3688,7 @@ h1, h2, h3 {
       <!-- REAL-TIME VIDEO ANALYSIS -->
       <div class="page" id="page-realtime">
         <div class="section-head">
-          <h2>Real-Time Analysis <span style="margin-left:8px;font-size:11px;font-weight:800;letter-spacing:0.5px;color:#fbbf24;background:rgba(251,191,36,0.15);border:1px solid rgba(251,191,36,0.3);border-radius:20px;padding:3px 10px;vertical-align:middle;font-family:'DM Mono',monospace">BETA</span></h2>
+          <h2>Real-Time Analysis <span class="ds-beta">Beta</span></h2>
           <p>Camera on. Live nonverbal analysis. Full debrief on your verbal AND physical presence.</p>
         </div>
 
@@ -3718,7 +3718,7 @@ h1, h2, h3 {
         <!-- Mode selector -->
         <div id="rt-setup">
           <div style="margin-bottom:20px">
-            <div style="font-size:10px;color:var(--muted);font-family:'DM Mono',monospace;text-transform:uppercase;letter-spacing:1.5px;margin-bottom:12px">Choose Mode</div>
+            <h3 class="ds-setup-label">Choose a mode</h3>
             <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;max-width:700px">
               <div class="hg-card" onclick="selectRTMode('interview')" id="rt-mode-interview">
                 <span class="hg-corner">+</span>
@@ -4038,48 +4038,46 @@ h1, h2, h3 {
 
       <!-- LIVE DEBATE -->
       <div class="page" id="page-debate">
-        <div class="section-head"><h2>Live Debate</h2><p>Pick a topic and your side. Your coach has your back — the opposition will come at you hard. Defend your position.</p></div>
+        <div class="section-head"><h2>Live Debate</h2><p>Argue a motion out loud against an AI opponent. Your coach scores you at the end.</p></div>
         <div id="debate-container">
 
           <!-- Setup screen -->
-          <div id="debate-setup-screen" style="background:var(--bg1);border:1px solid var(--border);border-radius:16px;padding:40px;text-align:center">
-            <div style="font-size:44px;margin-bottom:16px"></div>
-            <div style="font-family:'Space Grotesk',sans-serif;font-size:22px;font-weight:800;margin-bottom:8px;letter-spacing:-0.3px">Voice Debate</div>
-            <p style="font-size:14px;color:var(--muted2);max-width:440px;margin:0 auto 28px;line-height:1.7">Pick a topic, choose your side, and your coach will back you up. The opposition coach will challenge you hard. After 3 rounds you get scored on how well you argued.</p>
-
-            <div style="max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:16px">
-              <div id="debate-coach-avatar" class="coach-session-card" style="align-self:center"></div>
-              <input class="debate-topic-input" id="debate-topic" placeholder="e.g. Remote work is better than office work" onkeydown="if(event.key==='Enter')startDebate()"/>
-
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-                <div style="background:var(--bg2);border:1px solid var(--border2);border-radius:10px;padding:14px;cursor:pointer;transition:all 0.15s;text-align:center" id="side-for-btn" onclick="selectDebateSide('for')">
-                  <div style="font-size:20px;margin-bottom:6px">✓</div>
-                  <div style="font-family:'Space Grotesk',sans-serif;font-size:14px;font-weight:700;color:var(--accent2)">I'm FOR it</div>
-                  <div style="font-size:12px;color:var(--muted2);margin-top:4px">Defend the topic</div>
-                </div>
-                <div style="background:var(--bg2);border:1px solid var(--border2);border-radius:10px;padding:14px;cursor:pointer;transition:all 0.15s;text-align:center" id="side-against-btn" onclick="selectDebateSide('against')">
-                  <div style="font-size:20px;margin-bottom:6px">✕</div>
-                  <div style="font-family:'Space Grotesk',sans-serif;font-size:14px;font-weight:700;color:var(--red)">I'm AGAINST it</div>
-                  <div style="font-size:12px;color:var(--muted2);margin-top:4px">Oppose the topic</div>
+          <div id="debate-setup-screen" class="ds-setup">
+            <div class="ds-form">
+              <div class="ds-field">
+                <label class="ds-label" for="debate-topic">Motion</label>
+                <input class="debate-topic-input" id="debate-topic" placeholder="e.g. Remote work is better than office work" onkeydown="if(event.key==='Enter')startDebate()"/>
+              </div>
+              <div class="ds-field">
+                <span class="ds-label" id="debate-side-label">Your side</span>
+                <div class="ds-option-grid ds-option-grid-2" role="radiogroup" aria-labelledby="debate-side-label">
+                  <button type="button" class="ds-option ds-side-option active" id="side-for-btn" role="radio" aria-checked="true" onclick="selectDebateSide('for')">
+                    <span class="ds-option-title">For</span>
+                    <span class="ds-option-sub">Defend the motion</span>
+                  </button>
+                  <button type="button" class="ds-option ds-side-option" id="side-against-btn" role="radio" aria-checked="false" onclick="selectDebateSide('against')">
+                    <span class="ds-option-title">Against</span>
+                    <span class="ds-option-sub">Oppose the motion</span>
+                  </button>
                 </div>
               </div>
-
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-                <div>
-                  <label style="font-size:11px;color:var(--muted);font-family:'DM Mono',monospace;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;display:block">Your Coach (backs you up)</label>
-                  <select id="debate-coach-a" onchange="updateDebateCoachAvatar()" style="background:var(--bg2);border:1px solid var(--border2);border-radius:9px;color:var(--text);font-family:'Plus Jakarta Sans',sans-serif;font-size:13px;padding:9px 12px;width:100%;outline:none;appearance:none">
-                    <option value="Blaze">Blaze</option><option value="Sage">Sage</option><option value="Nova">Nova</option><option value="Echo">Echo</option><option value="Rex">Rex</option><option value="Luna">Luna</option>
-                  </select>
+              <div class="ds-field-row">
+                <div class="ds-field">
+                  <label class="ds-label" for="debate-coach-b">Opponent</label>
+                  <select id="debate-coach-b"><option value="Rex">Rex</option><option value="Sage">Sage</option><option value="Blaze">Blaze</option><option value="Nova">Nova</option><option value="Echo">Echo</option><option value="Luna">Luna</option></select>
+                  <span class="ds-help">Argues against you, out loud.</span>
                 </div>
-                <div>
-                  <label style="font-size:11px;color:var(--muted);font-family:'DM Mono',monospace;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;display:block">Opposition (attacks you)</label>
-                  <select id="debate-coach-b" style="background:var(--bg2);border:1px solid var(--border2);border-radius:9px;color:var(--text);font-family:'Plus Jakarta Sans',sans-serif;font-size:13px;padding:9px 12px;width:100%;outline:none;appearance:none">
-                    <option value="Rex">Rex</option><option value="Sage">Sage</option><option value="Blaze">Blaze</option><option value="Nova">Nova</option><option value="Echo">Echo</option><option value="Luna">Luna</option>
-                  </select>
+                <div class="ds-field">
+                  <label class="ds-label" for="debate-coach-a">Your coach</label>
+                  <select id="debate-coach-a" onchange="updateDebateCoachAvatar()"><option value="Blaze">Blaze</option><option value="Sage">Sage</option><option value="Nova">Nova</option><option value="Echo">Echo</option><option value="Rex">Rex</option><option value="Luna">Luna</option></select>
+                  <span class="ds-help">Scores the debate when it ends.</span>
                 </div>
               </div>
-
-              <button class="btn-primary" onclick="startDebate()" style="margin-top:4px">Start Debate</button>
+              <div id="debate-coach-avatar" class="coach-session-card" hidden></div>
+              <div class="ds-setup-actions">
+                <button class="btn-primary" onclick="startDebate()">Start debate</button>
+                <span class="ds-setup-hint">Uses your microphone. Rounds are set in Settings.</span>
+              </div>
             </div>
           </div>
 
@@ -4239,18 +4237,18 @@ h1, h2, h3 {
       <!-- QUESTION BANK -->
       <div class="page" id="page-qbank">
         <div class="section-head"><h2>Question Bank</h2><p>Real questions from interviews, networking, pitches, and leadership situations. Pick one and practice.</p></div>
-        <div style="display:grid;grid-template-columns:260px 1fr;gap:20px;align-items:start">
-          <div>
+        <div class="ds-qb-layout" style="display:grid;grid-template-columns:260px 1fr;gap:20px;align-items:start">
+          <div class="ds-qb-filters">
             <div class="panel" style="margin-bottom:14px">
               <div class="panel-title">Categories</div>
-              <div id="qb-categories" style="display:flex;flex-direction:column;gap:4px"></div>
+              <div id="qb-categories" role="group" aria-label="Question category" style="display:flex;flex-direction:column;gap:4px"></div>
             </div>
             <div class="panel">
               <div class="panel-title">Difficulty</div>
               <div style="display:flex;flex-direction:column;gap:6px">
-                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;font-weight:400"><input type="checkbox" id="qb-easy" checked onchange="filterQBank()" style="width:auto"> <span style="color:var(--green)">● Warm-up</span></label>
-                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;font-weight:400"><input type="checkbox" id="qb-medium" checked onchange="filterQBank()" style="width:auto"> <span style="color:var(--amber)">● Standard</span></label>
-                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;font-weight:400"><input type="checkbox" id="qb-hard" checked onchange="filterQBank()" style="width:auto"> <span style="color:var(--red)">● Tough</span></label>
+                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;font-weight:400"><input type="checkbox" id="qb-easy" checked onchange="filterQBank()" style="width:auto"> <span>Warm-up</span></label>
+                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;font-weight:400"><input type="checkbox" id="qb-medium" checked onchange="filterQBank()" style="width:auto"> <span>Standard</span></label>
+                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;font-weight:400"><input type="checkbox" id="qb-hard" checked onchange="filterQBank()" style="width:auto"> <span>Tough</span></label>
               </div>
             </div>
           </div>
@@ -6270,9 +6268,10 @@ let rtVoiceCoach = null; // randomized once per session — see startRealTimeSes
 
 function selectRTMode(mode) {
   rtMode = mode;
-  document.querySelectorAll('[id^=rt-mode-]').forEach(c => {
-    c.style.borderColor = c.id === 'rt-mode-'+mode ? 'var(--accent)' : 'var(--border)';
-    c.style.background = c.id === 'rt-mode-'+mode ? 'rgba(124,111,255,0.1)' : '';
+  document.querySelectorAll('.hg-card[id^=rt-mode-]').forEach(c => {
+    const on = c.id === 'rt-mode-'+mode;
+    c.classList.toggle('active', on);
+    c.setAttribute('aria-pressed', on ? 'true' : 'false');
   });
 
   const config = document.getElementById('rt-config');
@@ -7626,7 +7625,7 @@ function navTo(page){
     const titleEl = document.getElementById('page-title');
     const titleText = PAGE_TITLES[page] || page;
     titleEl.innerHTML = page === 'realtime'
-      ? titleText + ' <span style="margin-left:6px;font-size:9px;font-weight:800;letter-spacing:0.5px;color:#fbbf24;background:rgba(251,191,36,0.15);border:1px solid rgba(251,191,36,0.3);border-radius:20px;padding:2px 7px;vertical-align:middle;font-family:\'DM Mono\',monospace">BETA</span>'
+      ? titleText + ' <span class="ds-beta">Beta</span>'
       : titleText;
   }
   if(page==='insights'){renderInsights();renderSkills();drawRadar();renderCoachNotes();}
@@ -8488,7 +8487,7 @@ async function sendChat(){
     const reply=await callAI(S.chatHistory,system);
     S.chatHistory.push({role:'assistant',content:reply});
     const el=document.getElementById(tid);if(el)el.innerHTML=`<div class="msg-name">${S.coach}</div>${escHtml(reply)}`;
-  }catch(e){const el=document.getElementById(tid);if(el)el.innerHTML=`<div class="msg-name">${S.coach}</div><span style="color:var(--red)">Error: ${e.message}</span>`;}
+  }catch(e){const el=document.getElementById(tid);if(el)el.innerHTML=`<div class="msg-name">${escHtml(S.coach)}</div><span class="ds-msg-error">Your coach couldn't reply. ${escHtml(friendlyAIError(e))} Send your message again to retry.</span>`;S.chatHistory.pop();}
   scrollChat();btn.disabled=false;input.disabled=false;input.focus();
 }
 function injectPrompt(t){navTo('companion');setTimeout(()=>{document.getElementById('chat-input').value=t;document.getElementById('chat-input').focus();},100);}
@@ -9367,7 +9366,9 @@ CRITICAL: Never use asterisks for actions or stage directions. Never write thing
     localStorage.setItem('conver_daily_' + today, JSON.stringify(dailyChallenge));
     displayDailyChallenge();
   } catch(e) {
-    document.getElementById('daily-question').textContent = "Today's challenge couldn't be generated. " + friendlyAIError(e);
+    const dq = document.getElementById('daily-question');
+    dq.textContent = "Today's challenge couldn't be generated. " + friendlyAIError(e);
+    dq.classList.add('is-error');
     if (btn) { btn.textContent = 'Try again'; btn.disabled = false; }
   }
 
@@ -9379,6 +9380,7 @@ function displayDailyChallenge() {
   if (!dailyChallenge) return;
   document.getElementById('daily-eyebrow').textContent = dailyCompleted ? '✓ Completed Today' : "Today's Challenge";
   document.getElementById('daily-question').textContent = dailyChallenge.question;
+  document.getElementById('daily-question').classList.remove('is-error');
   document.getElementById('daily-meta').innerHTML = `
     <span class="tag t-purple">${escHtml(dailyChallenge.skill)}</span>
     <span class="tag ${dailyChallenge.difficulty==='Hard'?'t-red':dailyChallenge.difficulty==='Easy'?'t-green':'t-amber'}">${escHtml(dailyChallenge.difficulty)}</span>`;
@@ -9496,7 +9498,7 @@ function initCompanionChat() {
   if (ctxEl && S.briefing && S.briefing.preparing) {
     const p = S.briefing.preparing;
     const r = S.briefing.role || '';
-    ctxEl.innerHTML = `<strong style="color:var(--text)">${p}</strong>${r ? `<br><span style="color:var(--muted2)">Role: ${r}</span>` : ''}`;
+    ctxEl.innerHTML = `<strong style="color:var(--text)">${escHtml(p)}</strong>${r ? `<br><span style="color:var(--muted2)">Role: ${escHtml(r)}</span>` : ''}`;
   }
 }
 
@@ -9780,20 +9782,14 @@ function updateDebateCoachAvatar() {
 }
 
 function selectDebateSide(side) {
-  debateSide = side;
-  const forBtn = document.getElementById('side-for-btn');
-  const againstBtn = document.getElementById('side-against-btn');
-  if (side === 'for') {
-    forBtn.style.borderColor = 'rgba(79,195,247,0.5)';
-    forBtn.style.background = 'rgba(79,195,247,0.08)';
-    againstBtn.style.borderColor = 'var(--border2)';
-    againstBtn.style.background = 'var(--bg2)';
-  } else {
-    againstBtn.style.borderColor = 'rgba(248,113,113,0.5)';
-    againstBtn.style.background = 'rgba(248,113,113,0.08)';
-    forBtn.style.borderColor = 'var(--border2)';
-    forBtn.style.background = 'var(--bg2)';
-  }
+  debateSide = side === 'against' ? 'against' : 'for';
+  [['for','side-for-btn'],['against','side-against-btn']].forEach(([v,id]) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const on = v === debateSide;
+    el.classList.toggle('active', on);
+    el.setAttribute('aria-checked', on ? 'true' : 'false');
+  });
 }
 
 async function startDebate() {
@@ -10265,9 +10261,7 @@ function resetDebate(){
   document.getElementById('debate-live-screen').style.display='none';
   document.getElementById('debate-topic').value='';
   showBackBtn(false);
-  // Reset side buttons
-  document.getElementById('side-for-btn').style.cssText='background:var(--bg2);border:1px solid var(--border2);border-radius:10px;padding:14px;cursor:pointer;transition:all 0.15s;text-align:center';
-  document.getElementById('side-against-btn').style.cssText='background:var(--bg2);border:1px solid var(--border2);border-radius:10px;padding:14px;cursor:pointer;transition:all 0.15s;text-align:center';
+  selectDebateSide('for');
 }
 
 // ── HEAD TO HEAD ──────────────────────────────────────────────────────────────
@@ -11512,11 +11506,14 @@ function renderQCategories() {
   container.innerHTML = '';
   cats.forEach(cat => {
     const btn = document.createElement('button');
+    btn.type = 'button';
     btn.className = 'qb-cat' + (cat === currentQCat ? ' active' : '');
+    btn.setAttribute('aria-pressed', cat === currentQCat ? 'true' : 'false');
     btn.textContent = cat;
     btn.onclick = () => {
-      document.querySelectorAll('.qb-cat').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.qb-cat').forEach(b => { b.classList.remove('active'); b.setAttribute('aria-pressed', 'false'); });
       btn.classList.add('active');
+      btn.setAttribute('aria-pressed', 'true');
       currentQCat = cat;
       filterQBank();
     };
@@ -11539,18 +11536,16 @@ function filterQBank() {
   });
   const container = document.getElementById('qb-list');
   if (!container) return;
+  window._qbFiltered = filtered;
   container.innerHTML = filtered.length ? filtered.map((q,i) => `
-    <div class="qb-item" style="animation-delay:${Math.min(i,10)*35}ms" onclick="practiceQBQuestion('${q.q.replace(/'/g,"&#39;")}')">
-      <div>
-        <div class="qb-question">${q.q}</div>
-        <div style="font-size:11.5px;color:var(--muted2);margin-top:6px;line-height:1.5">${q.tip}</div>
+    <div class="qb-item ds-qb-item">
+      <div class="ds-qb-text">
+        <div class="qb-question">${escHtml(q.q)}</div>
+        <div class="ds-qb-tip">${escHtml(q.tip)}</div>
+        <div class="ds-qb-meta">${escHtml(q.cat)} · ${q.diff==='easy'?'Warm-up':q.diff==='medium'?'Standard':'Tough'}</div>
       </div>
-      <div class="qb-meta">
-        <span class="qb-diff qb-diff-${q.diff}">${q.diff==='easy'?'Warm-up':q.diff==='medium'?'Standard':'Tough'}</span>
-        <span class="tag t-blue" style="font-size:10px">${q.cat}</span>
-        <button class="qb-practice-btn" onclick="event.stopPropagation();practiceQBQuestion('${q.q.replace(/'/g,"&#39;")}')">Practice →</button>
-      </div>
-    </div>`).join('') : '<div class="empty-state" style="padding:40px"><p>No questions match your filters.</p></div>';
+      <button type="button" class="btn-ghost ds-qb-practice" onclick="practiceQBQuestion(window._qbFiltered[${i}].q)" aria-label="Practice: ${escHtml(q.q)}">Practice</button>
+    </div>`).join('') : dsEmptyState('No questions match', 'Try another category, clear the search, or include more difficulty levels.');
 }
 
 function practiceQBQuestion(question) {

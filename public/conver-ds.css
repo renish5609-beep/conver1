@@ -731,18 +731,18 @@ html body .studio-connected .page:not(#_) :is(#scenario-cards, #settings-scenari
    Signature dark surfaces (home hero, voice stage, live sessions)
    Primary actions on dark surfaces invert to paper for contrast.
    ========================================================================== */
-html body .studio-connected :is(.studio-voice-stage, .at-hero, .daily-card) :is(.btn-primary, button.btn-primary) {
+html body .studio-connected :is(.studio-voice-stage, .at-hero) :is(.btn-primary, button.btn-primary) {
   background: #f3f2ea !important;
   border-color: #f3f2ea !important;
   color: var(--c-olive-950) !important;
   -webkit-text-fill-color: var(--c-olive-950) !important;
   box-shadow: 0 1px 2px rgba(0, 0, 0, .25) !important;
 }
-html body .studio-connected :is(.studio-voice-stage, .at-hero, .daily-card) :is(.btn-primary, button.btn-primary):hover:not(:disabled) {
+html body .studio-connected :is(.studio-voice-stage, .at-hero) :is(.btn-primary, button.btn-primary):hover:not(:disabled) {
   background: #ffffff !important;
   border-color: #ffffff !important;
 }
-html body .studio-connected :is(.studio-voice-stage, .daily-card) :is(.btn-primary):disabled {
+html body .studio-connected :is(.studio-voice-stage) :is(.btn-primary):disabled {
   background: rgba(243, 242, 234, .18) !important;
   border-color: transparent !important;
   color: rgba(243, 242, 234, .6) !important;
@@ -1386,4 +1386,176 @@ html body .studio-connected .page:not(#_) .ds-coach-card .coach-orb-inner {
   border-radius: 0 !important;
   transform: none !important;
   animation: none !important;
+}
+
+/* Beta marker: quiet text label, not a yellow pill. */
+html body .studio-connected .ds-beta {
+  display: inline-block; margin-left: var(--sp-2); padding: 0 6px;
+  border: 1px solid var(--ds-line); border-radius: var(--r-sm, 6px);
+  color: var(--ds-text-3) !important; background: transparent !important;
+  font: 500 var(--fs-12)/20px var(--ds-font) !important; letter-spacing: 0 !important;
+  vertical-align: middle;
+}
+
+/* Chat: coach and user messages in the neutral palette. */
+html body .studio-connected .page:not(#_) .msg {
+  border-radius: var(--r-lg) !important;
+  box-shadow: none !important;
+  font: 400 var(--fs-15)/1.55 var(--ds-font) !important;
+  color: var(--ds-text) !important;
+  max-width: min(72ch, 85%);
+}
+html body .studio-connected .page:not(#_) .msg-ai {
+  background: var(--ds-surface) !important;
+  background-image: none !important;
+  border: 1px solid var(--ds-line) !important;
+}
+html body .studio-connected .page:not(#_) .msg-user {
+  background: var(--c-olive-800) !important;
+  background-image: none !important;
+  border: 1px solid var(--c-olive-800) !important;
+  color: var(--c-paper) !important;
+}
+html body .studio-connected .page:not(#_) .msg .msg-name {
+  margin-bottom: 4px;
+  color: var(--ds-text-3) !important;
+  font: 600 var(--fs-12)/1.3 var(--ds-font) !important;
+  letter-spacing: 0 !important; text-transform: none !important;
+}
+html body .studio-connected .page:not(#_) .msg-user .msg-name { color: rgba(246, 245, 240, .7) !important; }
+html body .studio-connected .ds-msg-error { color: var(--ds-danger); }
+html body .studio-connected .chat-messages { background: var(--ds-surface-2) !important; background-image: none !important; border: 1px solid var(--ds-line) !important; border-radius: var(--r-lg) !important; }
+
+/* Real-Time mode cards. */
+html body .studio-connected .hg-card .hg-corner { display: none !important; }
+html body .studio-connected .page:not(#_) .hg-card .mode-icon-wrap {
+  background: var(--ds-surface-2) !important; color: var(--c-olive-700) !important;
+  box-shadow: none !important; border: 0 !important;
+}
+html body .studio-connected .page:not(#_) .hg-card .mode-icon-wrap::after,
+html body .studio-connected .page:not(#_) .hg-card .mode-icon-wrap::before { display: none !important; }
+html body .studio-connected .page:not(#_) .hg-card.active {
+  border-color: var(--c-olive-800) !important;
+  box-shadow: 0 0 0 1px var(--c-olive-800) !important;
+  background: var(--ds-surface) !important;
+}
+
+/* Coach card inside Debate setup (and any other light surface): no stripe,
+   readable name. */
+html body .studio-connected .page:not(#_) .coach-session-card {
+  border: 0 !important; border-left: 0 !important;
+  background: none !important; background-image: none !important; box-shadow: none !important;
+}
+html body .studio-connected .page:not(#_) .coach-session-card::before,
+html body .studio-connected .page:not(#_) .coach-session-card::after { display: none !important; }
+html body .studio-connected .page:not(#_) :not(.studio-voice-stage) > .coach-session-card .orb-name,
+html body .studio-connected #page-practice .coach-session-card .orb-name { color: var(--ds-text) !important; -webkit-text-fill-color: currentColor !important; }
+
+/* ==========================================================================
+   Generic forms + option radios (Debate setup and future setup screens)
+   ========================================================================== */
+html body .studio-connected #debate-setup-screen.ds-setup {
+  max-width: 720px; margin: 0 !important; padding: 0 !important;
+  border: 0 !important; background: none !important; box-shadow: none !important; text-align: left !important;
+}
+.ds-form { display: flex; flex-direction: column; gap: var(--sp-5); }
+.ds-field { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+.ds-field-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-4); }
+html body .studio-connected .ds-label { color: var(--ds-text) !important; font: 600 var(--fs-14)/1.3 var(--ds-font) !important; letter-spacing: 0 !important; text-transform: none !important; margin: 0 !important; }
+html body .studio-connected .ds-help { color: var(--ds-text-3); font: 400 var(--fs-13)/1.4 var(--ds-font); }
+html body .studio-connected .ds-form :is(input, select) { width: 100% !important; text-align: left !important; }
+.ds-option-grid-2 { grid-template-columns: 1fr 1fr !important; margin-bottom: 0 !important; }
+html body .studio-connected .page:not(#_) .ds-option:not(.scenario-cat-btn) {
+  display: flex !important; flex-direction: column; align-items: flex-start; gap: 2px;
+  width: 100%; min-height: 64px; padding: var(--sp-4) !important;
+  border: 1px solid var(--ds-line) !important; border-radius: var(--r-lg) !important;
+  background: var(--ds-surface) !important; background-image: none !important;
+  box-shadow: none !important; color: var(--ds-text) !important;
+  font: inherit; text-align: left !important; cursor: pointer;
+  transition: border-color var(--dur-1) var(--ease-out), background var(--dur-1) var(--ease-out) !important;
+}
+html body .studio-connected .page:not(#_) .ds-option:not(.scenario-cat-btn):hover { border-color: var(--ds-line-2) !important; }
+html body .studio-connected .page:not(#_) .ds-option:not(.scenario-cat-btn).active {
+  border-color: var(--c-olive-700) !important;
+  background: var(--c-olive-50) !important;
+  box-shadow: inset 0 0 0 1px var(--c-olive-700) !important;
+}
+@media (max-width: 600px) { .ds-field-row { grid-template-columns: 1fr; } }
+html body .studio-connected #debate-coach-avatar[hidden] { display: none !important; }
+html body .studio-connected #page-practice .chat-messages { border: 0 !important; border-radius: var(--r-md) !important; }
+@media (max-width: 767px) {
+  html body .studio-connected #page-practice .panel:has(> .chat-messages),
+  html body .studio-connected #page-practice .panel:has(.chat-messages) { padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; }
+}
+
+/* ==========================================================================
+   Warmup + daily challenge
+   ========================================================================== */
+html body .studio-connected .ds-narrow { max-width: 640px; margin: 0 !important; }
+html body .studio-connected .page:not(#_) .daily-card { background: var(--ds-surface) !important; background-image: none !important; }
+html body .studio-connected .page:not(#_) .daily-card .daily-eyebrow {
+  color: var(--ds-text-3) !important; font: 600 var(--fs-12)/1.3 var(--ds-font) !important;
+  letter-spacing: 0 !important; text-transform: none !important;
+}
+html body .studio-connected .page:not(#_) .daily-card .daily-question.is-error {
+  color: var(--ds-text-2) !important; font: 400 var(--fs-15)/1.55 var(--ds-font) !important;
+}
+html body .studio-connected .page:not(#_) .daily-card .btn-primary { width: auto !important; min-width: 160px; }
+html body .studio-connected .ds-stat-label { color: var(--ds-text-3); font: 600 var(--fs-12)/1.3 var(--ds-font); margin-bottom: var(--sp-2); }
+html body .studio-connected .ds-stat-sub { color: var(--ds-text-3); font: 400 var(--fs-13)/1.4 var(--ds-font); margin-top: 4px; }
+html body .studio-connected .page:not(#_) .daily-streak-card { text-align: left !important; }
+html body .studio-connected .page:not(#_) .daily-streak-num {
+  color: var(--ds-text) !important; font: 600 40px/1 var(--ds-font) !important;
+  letter-spacing: -.02em !important; font-variant-numeric: tabular-nums;
+}
+html body .studio-connected .page:not(#_) .daily-focus-title {
+  color: var(--ds-text-3) !important; font: 600 var(--fs-12)/1.3 var(--ds-font) !important;
+  letter-spacing: 0 !important; text-transform: none !important;
+}
+html body .studio-connected .page:not(#_) .daily-focus-item {
+  border-left: 0 !important; padding: var(--sp-2) 0 !important;
+  color: var(--ds-text) !important; font: 400 var(--fs-14)/1.45 var(--ds-font) !important;
+}
+html body .studio-connected .page:not(#_) .daily-focus-item::before { content: none !important; display: none !important; }
+html body .studio-connected .daily-completed { padding: var(--sp-4); border: 1px solid var(--ds-line); border-radius: var(--r-md); background: var(--c-olive-50); }
+.daily-completed-title { color: var(--ds-text); font: 600 var(--fs-15)/1.3 var(--ds-font); }
+.daily-completed-sub { color: var(--ds-text-3); font: 400 var(--fs-13)/1.4 var(--ds-font); margin-top: 2px; }
+
+/* ==========================================================================
+   Question bank rows
+   ========================================================================== */
+html body .studio-connected .page:not(#_) .qb-item.ds-qb-item {
+  display: flex !important; align-items: center !important; justify-content: space-between; gap: var(--sp-5) !important;
+  padding: var(--sp-4) var(--sp-5) !important;
+  border: 1px solid var(--ds-line) !important; border-left-width: 1px !important; border-radius: var(--r-lg) !important;
+  background: var(--ds-surface) !important; background-image: none !important; box-shadow: none !important;
+  cursor: default !important; transform: none !important; animation: none !important;
+}
+html body .studio-connected .page:not(#_) .qb-item.ds-qb-item::before,
+html body .studio-connected .page:not(#_) .qb-item.ds-qb-item::after { display: none !important; }
+html body .studio-connected .page:not(#_) .qb-item.ds-qb-item:hover { border-color: var(--ds-line-2) !important; background: var(--ds-surface) !important; }
+.ds-qb-text { min-width: 0; }
+html body .studio-connected .page:not(#_) .ds-qb-item .qb-question { color: var(--ds-text) !important; font: 500 var(--fs-15)/1.4 var(--ds-font) !important; }
+html body .studio-connected .ds-qb-tip { margin-top: 4px; color: var(--ds-text-2); font: 400 var(--fs-13)/1.5 var(--ds-font); }
+html body .studio-connected .ds-qb-meta { margin-top: 6px; color: var(--ds-text-3); font: 500 var(--fs-12)/1.3 var(--ds-font); }
+html body .studio-connected .page:not(#_) .ds-qb-practice { flex: 0 0 auto; width: auto !important; }
+@media (max-width: 600px) {
+  html body .studio-connected .page:not(#_) .qb-item.ds-qb-item { flex-direction: column; align-items: stretch !important; gap: var(--sp-3) !important; }
+  html body .studio-connected .page:not(#_) .ds-qb-practice { width: 100% !important; }
+}
+html body .studio-connected .page:not(#_) .qb-cat[aria-pressed="true"],
+html body .studio-connected .page:not(#_) .qb-cat.active { background: var(--c-olive-50) !important; color: var(--ds-text) !important; font-weight: 600 !important; }
+@media (max-width: 767px) {
+  html body .studio-connected .ds-qb-layout { grid-template-columns: minmax(0, 1fr) !important; gap: var(--sp-3) !important; }
+  html body .studio-connected .ds-qb-filters { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+  html body .studio-connected .ds-qb-filters .panel { margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; }
+  html body .studio-connected .ds-qb-filters .panel-title { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  html body .studio-connected #qb-categories { flex-direction: row !important; overflow-x: auto; gap: var(--sp-2) !important; scrollbar-width: none; padding-bottom: 2px; }
+  html body .studio-connected #qb-categories::-webkit-scrollbar { display: none; }
+  html body .studio-connected .page:not(#_) #qb-categories .qb-cat {
+    flex: 0 0 auto; width: auto !important; min-height: 40px !important; padding: 0 var(--sp-4) !important;
+    border: 1px solid var(--ds-line) !important; border-radius: 999px !important; background: var(--ds-surface) !important; white-space: nowrap;
+  }
+  html body .studio-connected .page:not(#_) #qb-categories .qb-cat.active { border-color: var(--c-olive-700) !important; background: var(--c-olive-50) !important; }
+  html body .studio-connected .ds-qb-filters .panel > div:not(.panel-title):not(#qb-categories) { flex-direction: row !important; flex-wrap: wrap; gap: var(--sp-4) !important; }
 }
