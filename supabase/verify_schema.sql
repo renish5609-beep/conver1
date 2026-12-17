@@ -36,8 +36,13 @@ where schemaname = 'public'
 order by tablename, indexname;
 
 -- 5. The counter function and who may run it.
+--    Migration 0400 drops and recreates increment_stat(text). If "dependents"
+--    is above 0, something uses the old function and production_apply.sql
+--    will stop and change nothing: share this output before going further.
 select p.proname, pg_get_function_identity_arguments(p.oid) as args,
+       pg_get_function_result(p.oid) as returns,
        p.prosecdef as security_definer, p.proconfig as settings,
+       (select count(*) from pg_depend d where d.refobjid = p.oid and d.deptype = 'n') as dependents,
        array(select grantee from information_schema.routine_privileges r
              where r.routine_schema = 'public' and r.routine_name = p.proname) as granted_to
 from pg_proc p

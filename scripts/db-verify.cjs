@@ -186,6 +186,75 @@ const { check, summary } = runner();
       assert.equal(psql(legacy, `select count(*) from public.sessions where storytelling is null`), '1');
       assert.equal(psql(legacy, `select count(*) from information_schema.columns where table_name='sessions' and column_name='client_id'`), '1');
     });
+
+    // Production (2026-12-17, read-only probe) already has an increment_stat
+    // that the anon role may execute. Its definition is unknown, so model an
+    // older one with a different return type and SECURITY DEFINER, which
+    // `create or replace` alone cannot change.
+    const legacyFn = freshDb('conver_legacy_fn');
+    psqlFile(legacyFn, STUB);
+    await check('an older anon-executable increment_stat is replaced and locked to the service role', async () => {
+      psql(legacyFn, `create table public.app_stats (key text primary key, value bigint not null default 0)`);
+      psql(legacyFn, `insert into public.app_stats values ('guest_visits', 41)`);
+      psql(legacyFn, `create function public.increment_stat(stat_key text) returns integer language sql security definer as $$ update public.app_stats set value = value + 1 where key = stat_key returning value::int $$`);
+      psql(legacyFn, `grant execute on function public.increment_stat(text) to anon`);
+      assert.equal(psql(legacyFn, `select public.increment_stat('guest_visits')`, { asRole: 'anon' }), '42', 'precondition: anon can run the old function');
+      for (const f of MIGRATIONS) psqlFile(legacyFn, f);
+      psql(legacyFn, `select public.increment_stat('guest_visits')`, { asRole: 'anon', expectError: true });
+      psql(legacyFn, `select public.increment_stat('guest_visits')`, { asRole: 'authenticated', sub: A, expectError: true });
+      assert.equal(psql(legacyFn, `select public.increment_stat('guest_visits')`, { asRole: 'service_role' }), '43', 'the count carries over');
+      assert.equal(psql(legacyFn, `select pg_get_function_result('public.increment_stat(text)'::regprocedure) || '/' || (select prosecdef::text from pg_proc where oid = 'public.increment_stat(text)'::regprocedure)`), 'bigint/false');
+    });
+
+    // supabase/production_apply.sql is what the owner pastes into the SQL
+    // editor. Apply that exact file to a database shaped like production as
+    // probed on 2026-12-17: all tables and columns except sessions.client_id,
+    // NOT NULL skill columns with history, RLS on, an anon-executable counter.
+    const BUNDLE = path.join(root, 'supabase/production_apply.sql');
+    const prodShape = (name, { dependent = false } = {}) => {
+      const db = freshDb(name);
+      psqlFile(db, STUB);
+      psql(db, `insert into auth.users (id) values ('${A}')`);
+      psql(db, `create table public.profiles (id uuid primary key references auth.users(id) on delete cascade, email text, created_at timestamptz default now())`);
+      psql(db, `create table public.user_stats (user_id uuid primary key references public.profiles(id) on delete cascade, total_sessions int default 0, streak int default 0, xp int default 0, conver_score numeric, skills jsonb, scores_clarity jsonb, scores_confidence jsonb, scores_persuasion jsonb, briefing jsonb, selected_coach text, coach_notes jsonb, daily_data jsonb, settings jsonb, updated_at timestamptz default now())`);
+      psql(db, `create table public.sessions (id bigint generated always as identity primary key, user_id uuid references public.profiles(id) on delete cascade, scenario text, coach text, question text, response text, clarity numeric not null, confidence numeric not null, persuasion numeric not null, storytelling numeric not null, conciseness numeric not null, strengths jsonb, improvements jsonb, rewrite text, overall text, created_at timestamptz default now())`);
+      psql(db, `create table public.app_stats (key text primary key, value bigint not null default 0)`);
+      psql(db, `insert into public.app_stats values ('guest_visits', 7)`);
+      psql(db, `insert into public.profiles (id) values ('${A}')`);
+      psql(db, `insert into public.sessions (user_id, scenario, clarity, confidence, persuasion, storytelling, conciseness) values ('${A}', 'Interview', 8, 7, 6, 5, 5)`);
+      for (const t of ['profiles', 'user_stats', 'sessions', 'app_stats']) psql(db, `alter table public.${t} enable row level security`);
+      psql(db, `create function public.increment_stat(stat_key text) returns void language sql security definer as $$ update public.app_stats set value = value + 1 where key = stat_key $$`);
+      psql(db, `grant execute on function public.increment_stat(text) to anon`);
+      // Something that depends on the old function makes 0400's drop fail,
+      // after 0100–0300 have already run inside the transaction.
+      if (dependent) psql(db, `create table public.counter_audit (k text check (k <> 'x' or public.increment_stat(k) is null))`);
+      return db;
+    };
+    await check('production_apply.sql brings a production-shaped database up to date in one run', async () => {
+      const db = prodShape('conver_prod_shape');
+      psqlFile(db, BUNDLE);
+      psqlFile(db, BUNDLE); // a second paste is harmless
+      assert.equal(psql(db, `select count(*) from information_schema.columns where table_name='sessions' and column_name='client_id'`), '1');
+      assert.equal(psql(db, `select string_agg(column_name || '=' || is_nullable, ',' order by column_name) from information_schema.columns where table_name='sessions' and column_name in ('storytelling','conciseness')`), 'conciseness=YES,storytelling=YES');
+      assert.equal(psql(db, `select storytelling || '/' || conciseness from public.sessions`), '5/5', 'history is untouched');
+      assert.equal(psql(db, `select count(*) from pg_policies where schemaname='public' and policyname like '%_own'`), '9');
+      psql(db, `select public.increment_stat('guest_visits')`, { asRole: 'anon', expectError: true });
+      assert.equal(psql(db, `select public.increment_stat('guest_visits')`, { asRole: 'service_role' }), '8');
+    });
+    await check('production_apply.sql changes nothing when one statement fails', async () => {
+      const db = prodShape('conver_prod_shape_fail', { dependent: true });
+      // verify_schema.sql §5 must flag this before anyone pastes the bundle.
+      const v = spawnSync('psql', [db, '-v', 'ON_ERROR_STOP=1', '-qtA', '-F', '|', '-c', 'begin read only', '-f', path.join(root, 'supabase/verify_schema.sql'), '-c', 'rollback'], { encoding: 'utf8' });
+      assert.equal(v.status, 0, v.stderr);
+      assert.match(v.stdout, /^increment_stat\|stat_key text\|void\|t\|\|1\|/m, 'verify_schema shows the old return type, SECURITY DEFINER and one dependent');
+      const r = spawnSync('psql', [db, '-v', 'ON_ERROR_STOP=1', '-q', '-f', BUNDLE], { encoding: 'utf8' });
+      assert.notEqual(r.status, 0, 'precondition: the bundle fails on this database');
+      assert.match(r.stderr, /cannot drop function|depend/, 'precondition: it fails in the last migration, after the others ran');
+      assert.equal(psql(db, `select count(*) from information_schema.columns where table_name='sessions' and column_name='client_id'`), '0', '0300 was rolled back');
+      assert.equal(psql(db, `select count(*) from pg_policies where schemaname='public'`), '0', '0200 was rolled back');
+      assert.equal(psql(db, `select is_nullable from information_schema.columns where table_name='sessions' and column_name='storytelling'`), 'NO');
+      assert.equal(psql(db, `select public.increment_stat('guest_visits') is null`, { asRole: 'anon' }), 't', 'the old function is still there');
+    });
   } finally {
     if (cluster) cluster.stop();
   }

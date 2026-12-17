@@ -12,7 +12,12 @@
 //   3. RLS: the anonymous role must see zero rows in profiles, user_stats and sessions
 //   4. Migration markers visible over REST: sessions.client_id (0300),
 //      nullable storytelling/conciseness (0300, via the OpenAPI schema)
-// Exit code: 0 if every check passes, 1 otherwise. A paused project fails at step 1.
+//   5. Whether the anonymous role may run increment_stat (it must not: 0400).
+//      Probed with GET, which PostgREST always runs in a READ ONLY transaction,
+//      and with a key no counter uses: the call cannot write anything.
+// Exit code: 0 if every check passed; 1 if any failed; 3 if none failed but
+// some could not be checked over REST (run supabase/verify_schema.sql for
+// those). A paused project fails at step 1.
 const dns = require('node:dns').promises;
 const { spawnSync } = require('node:child_process');
 
@@ -37,7 +42,14 @@ try {
 } catch { /* new-style publishable keys are not JWTs */ }
 
 const results = [];
+const unverified = [];
 const record = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ' :: ' + detail : ''}`); };
+// Not a pass and not a failure: REST cannot answer it, so say so plainly.
+const notVerified = (name, detail) => { unverified.push(name); console.log(`SKIP ${name} :: NOT VERIFIED: ${detail}`); };
+const warn = (name, detail = '') => console.log(`WARN ${name}${detail ? ' :: ' + detail : ''}`);
+// Sign-in methods the app offers. Any other provider that is switched on is a
+// way to create accounts that the app never planned for.
+const APP_PROVIDERS = ['email'];
 const headers = { apikey: ANON, Authorization: 'Bearer ' + ANON };
 const get = async (p, extra = {}) => {
   const res = await fetch(URL_ + p, { headers: { ...headers, ...extra }, signal: AbortSignal.timeout(15000) });
@@ -73,6 +85,8 @@ const get = async (p, extra = {}) => {
     record('Auth settings readable', s.status === 200,
       `providers on: ${on.join(', ') || 'none'}; sign-up ${s.json?.disable_signup ? 'DISABLED' : 'enabled'}; email confirmation ${s.json?.mailer_autoconfirm ? 'OFF (auto-confirm)' : 'required'}`);
     if (s.json && !ext.email) record('Email/password sign-in is enabled (the app uses it)', false);
+    const extra = on.filter(k => !APP_PROVIDERS.includes(k));
+    if (extra.length) warn('sign-in providers the app does not offer are on', `${extra.join(', ')}: turn them off under Authentication → Providers unless you mean to use them`);
   } catch (e) { record('Auth settings readable', false, e.message); }
 
   for (const table of ['profiles', 'user_stats', 'sessions']) {
@@ -95,7 +109,7 @@ const get = async (p, extra = {}) => {
   try {
     const r = await get('/rest/v1/', { Accept: 'application/openapi+json' });
     const def = r.json?.definitions?.sessions;
-    if (!def) record('migration 0300: unmeasured skills are nullable', false, `schema not exposed over REST (HTTP ${r.status}); run supabase/verify_schema.sql instead`);
+    if (!def) notVerified('migration 0300: unmeasured skills are nullable', `the schema is not exposed to the anon key (HTTP ${r.status}); run supabase/verify_schema.sql in the SQL editor`);
     else {
       const required = def.required || [];
       const bad = ['storytelling', 'conciseness'].filter(c => required.includes(c));
@@ -103,11 +117,22 @@ const get = async (p, extra = {}) => {
     }
   } catch (e) { record('migration 0300: unmeasured skills are nullable', false, e.message); }
 
+  try {
+    // Read-only probe (see the header): a GET runs in a READ ONLY transaction.
+    const r = await get('/rest/v1/rpc/increment_stat?stat_key=__conver_check_readonly__');
+    const code = r.json?.code;
+    if (code === '25006') record('the anonymous role cannot run increment_stat', false, 'it can (the read-only transaction stopped the write): apply migration 0400');
+    else if (code === '42501' || r.status === 401 || r.status === 403) record('the anonymous role cannot run increment_stat', true, `HTTP ${r.status} ${code || ''}`.trim());
+    else if (code === 'PGRST202' || r.status === 404) record('migration 0400: increment_stat exists', false, 'missing: guest visits fall back to a non-atomic update; apply migration 0400');
+    else record('the anonymous role cannot run increment_stat', false, `unexpected HTTP ${r.status} ${code || ''}`.trim());
+  } catch (e) { record('the anonymous role cannot run increment_stat', false, e.message); }
+
   finish();
 })();
 
 function finish() {
   const failed = results.filter(ok => !ok).length;
   console.log(`\n${results.length - failed}/${results.length} Supabase checks passed (read-only; nothing was written).`);
-  process.exitCode = failed ? 1 : 0;
+  if (unverified.length) console.log(`${unverified.length} not verified over REST: ${unverified.join('; ')}. Confirm with supabase/verify_schema.sql.`);
+  process.exitCode = failed ? 1 : unverified.length ? 3 : 0;
 }

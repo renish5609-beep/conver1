@@ -119,9 +119,10 @@ The migrations in `supabase/migrations/`:
 | `0100` | Baseline schema |
 | `0200` | RLS and the access policies |
 | `0300` | Makes `storytelling` and `conciseness` nullable. Adds `client_id`, with a format check and one row per `(user_id, client_id)`. |
-| `0400` | `increment_stat`, an atomic counter that only the server's `service_role` can call |
+| `0400` | `increment_stat`, an atomic counter that only the server's `service_role` can call. It drops an older version first, because production has one the anonymous role can run. |
+| `production_apply.sql` | Generated from the four files: one transaction, one paste. Lint fails if it drifts. |
 
-`scripts/db-verify.cjs` runs **11 checks** on a disposable PostgreSQL 16. It refuses any `DATABASE_URL` that is not local.
+`scripts/db-verify.cjs` runs **14 checks** on a disposable PostgreSQL 16. It refuses any `DATABASE_URL` that is not local.
 
 The checks were mutation-tested: removing the RLS migration fails 5 of them, and removing `0300` fails 3. They cover:
 - applying the migrations, then applying them again;
@@ -132,17 +133,28 @@ The checks were mutation-tested: removing the RLS migration fails 5 of them, and
 - `client_id` makes a retried save a no-op;
 - the counter stays correct under concurrent updates;
 - deleting a user removes their data, and nothing can recreate it afterwards;
-- an old-style database keeps its historical scores of 5 when migrated.
+- an old-style database keeps its historical scores of 5 when migrated;
+- an older, anon-executable `increment_stat` with another return type is replaced and locked to the service role;
+- `production_apply.sql` brings a database shaped like production up to date, and a second run is harmless;
+- if its last migration fails, the first three are rolled back too. Taking out the transaction makes this check fail.
 
-Nothing was applied to any real database. The production schema was not guessed. `verify_schema.sql` is a read-only comparison to run against production first.
+**Production, read-only (2026-12-17, after the restore).** `npm run supabase:check` and anon-key GETs with `limit=0`:
+- Auth is up. Email sign-in is on, with confirmation required.
+- The anonymous role sees 0 rows in `profiles`, `user_stats` and `sessions`.
+- Every column the code uses exists, except `sessions.client_id`. So 0300 is not applied.
+- `increment_stat` exists and the **anonymous role may execute it**. A GET on the RPC endpoint runs in a read-only transaction, which stopped the write. Anyone with the public key can call it with a POST. Whether that call could write depends on the function's definition, which `verify_schema.sql` shows. 0400 removes the grant.
+- **GitHub sign-in is on**, though the app offers only email.
+- Whether `storytelling` and `conciseness` accept NULL can't be seen with the anon key. `verify_schema.sql` shows it.
+
+Nothing was written to production. No migration has been applied there.
 
 ## 6. Integration status matrix
 
 | Service | Configured | Mock-tested | Live-tested | Release-ready | Remaining actions |
 | --- | --- | --- | --- | --- | --- |
 | Anthropic (feedback, coach and voice replies) | Yes: `lib/ai.js`; model and effort come from env vars | Yes: 13+ checks against a local fake API (errors, timeouts, budget, refusals, streaming, abort), plus the live-test harness run end to end against a fake-backed target | **No**: the harness is ready but not run | After `npm run test:live:ai -- --target <staging>` passes | Staging service with its own key, then the live test (3, `docs/ANTHROPIC_LIVE_TEST.md`); production key when the branch ships (2); model and budget (14) |
-| Supabase Auth | Yes: per environment via `/api/config.js`; a deployment without Supabase gets an inert client, never production's project | Yes: sign-in and recovery limits, redirect, reset form, expired link, deletion, no-Supabase deployment | **No**: status `INACTIVE` after a resume attempt that did not complete (2026-12-17); live tests deferred until `ACTIVE_HEALTHY` | No | Resume or recreate (1, `docs/SUPABASE_RECOVERY.md`); redirect URLs (16); custom SMTP (18) |
-| Supabase database | Yes: `supabase/migrations` | Yes: real PostgreSQL 16 with RLS (11 checks); `supabase:check` tested against a fake project (6 checks) | **No** | No | Compare with `verify_schema.sql`, apply staging first (15), then `npm run supabase:check` |
+| Supabase Auth | Yes: per environment via `/api/config.js`; a deployment without Supabase gets an inert client, never production's project | Yes: sign-in and recovery limits, redirect, reset form, expired link, deletion, no-Supabase deployment | **Partly** (2026-12-17): restored, `ACTIVE_HEALTHY`; Auth health and settings read live. No sign-up or email tested | No | Turn off GitHub sign-in (20); redirect URLs (16); custom SMTP (18); a disposable-account test (staging, 5) |
+| Supabase database | Yes: `supabase/migrations`, `production_apply.sql` | Yes: real PostgreSQL 16 with RLS, including a production-shaped database (14 checks); `supabase:check` against a fake project (9 checks) | **Read-only only** (2026-12-17): RLS holds; 0300 missing; anon can run `increment_stat` | No | Backup, `verify_schema.sql`, then `production_apply.sql` (15), then `npm run supabase:check` |
 | ElevenLabs text-to-speech | Yes | Yes: stubbed endpoint; timeout; 503 when not configured | No (not authorised) | Code-reviewed | One controlled live check, if you authorise it (6) |
 | ElevenLabs Scribe speech-to-text | Yes: token route | Yes: route stubbed; browser lifecycle tested with fakes | No | Code-reviewed | Device test (11) |
 | ElevenLabs Speech Engine | Yes: lookup only at startup, plus an explicit provisioning script | Yes: the real SDK class with its network methods stubbed (JWT, sessions, quotas, guest persona, shutdown) | No | No | Review the resources created 2026-12-16 (7) |
@@ -166,18 +178,18 @@ Not done, per your instruction: no builds, no TestFlight and no signing changes.
 
 ## 8. Test results
 
-`npm run check` was run in this container on 2026-12-17, and **all 20 commands pass**.
+`npm run check` was run in this container on 2026-12-17, and **all 21 commands pass**.
 
 | Group | Suite | Result |
 | --- | --- | --- |
-| lint | Syntax and secret scan; CDN pins and SRI; CSP origins (15 third-party loads); UI preservation | 4/4 (preservation: 72 checks) |
+| lint | Syntax and secret scan; CDN pins and SRI; CSP origins (15 third-party loads); production_apply.sql in step with the migrations; UI preservation | 5/5 (preservation: 72 checks) |
 | unit | stt-lifecycle | 10 |
 | unit | provision-script | 10 |
-| unit | supabase-check (fake project) | 6 |
+| unit | supabase-check (fake project) | 9 |
 | integration | server-smoke | 29 |
 | integration | api-integration | 52 |
 | integration | ai-live-check safety (refusals) | 6 |
-| db | db-verify (PostgreSQL 16) | 11 |
+| db | db-verify (PostgreSQL 16) | 14 |
 | e2e | ui-smoke | 115/115, 0 issues |
 | e2e | entry | 12 |
 | e2e | landing, sharp UI | pass |
@@ -190,7 +202,7 @@ Not done, per your instruction: no builds, no TestFlight and no signing changes.
 The same suite runs in GitHub Actions (`ci.yml`), with outbound traffic sent to a dead proxy and the provider keys left empty. Runs 49914878507, 49915778627 and 49932910528 (the latest commit) passed. Run 49931108799 failed in the accessibility scan: CI caught the toast mid-fade under reduced motion, which was a real motion-preference bug. It is fixed in `conver-ds.css`.
 
 Not run:
-- any live call to Anthropic, Supabase, ElevenLabs, Deepgram or Resend;
+- any live call to Anthropic, ElevenLabs, Deepgram or Resend. Supabase was only read: Auth health and settings, plus anon-key REST probes that return no rows;
 - a physical device;
 - the deployed site.
 
@@ -262,9 +274,9 @@ None of the 24 is verified live. No mocked result is presented as a live one.
 ## 10. Remaining blockers
 
 For production, in order:
-1. Resume or recreate Supabase (checklist 1, `docs/SUPABASE_RECOVERY.md`), with custom SMTP (18): without it, real users never receive verification or reset emails.
+1. Supabase is restored (checklist 1, done 2026-12-17). Still needed: custom SMTP (18), or real users never receive verification or reset emails, and GitHub sign-in turned off (20).
 2. Put a new production key in Render with **Save only** (2). Production's current code calls the retired model, so the key helps only once this branch deploys.
-3. Apply the migrations before this code ships, especially `0300` (15). Without `0300`, Cold Open sessions cannot be saved, because the app no longer invents placeholder scores.
+3. Apply `supabase/production_apply.sql` before this code ships (15), after a backup and `verify_schema.sql`. Without `0300`, Cold Open sessions cannot be saved, because the app no longer invents placeholder scores. `0400` also closes the anonymous counter grant that production has today.
 4. Add the Supabase redirect URLs (16).
 5. Get legal sign-off (12).
 6. Run the live AI test on staging (3, `docs/ANTHROPIC_LIVE_TEST.md`), and one live check of each other integration there (Phase 18).
@@ -281,7 +293,7 @@ The full table is in `CONVER_PRODUCTION_PROGRESS.md` → Human-intervention chec
 
 | # | Action | Needed for |
 | --- | --- | --- |
-| 1 | Resume or recreate the Supabase project (`docs/SUPABASE_RECOVERY.md`) | Production |
+| 1 | ~~Resume the Supabase project~~ Done 2026-12-17 (`ACTIVE_HEALTHY`) | Production |
 | 2 | New production key in Render, Save only until the merge | Production |
 | 3 | Staging Render service with its own key, then `npm run test:live:ai -- --target <staging>` (`docs/ANTHROPIC_LIVE_TEST.md`) | Live AI verification |
 | 5 | Create a staging Supabase project | Live staging tests |
@@ -291,9 +303,10 @@ The full table is in `CONVER_PRODUCTION_PROGRESS.md` → Human-intervention chec
 | 9 | Verify a sending domain in Resend | Contact form |
 | 11 | Run the iPhone device pass and add the privacy manifest | App Store |
 | 12 | Legal review, including the 18+ clause | Production |
-| 15 | Apply the migrations, staging first | Production |
+| 15 | Backup, `verify_schema.sql`, then `supabase/production_apply.sql` (staging first if you have one) | Production |
 | 16 | Add the Supabase redirect URLs | Production |
 | 18 | Custom SMTP in Supabase Auth (Resend) | Production |
+| 20 | Turn off GitHub sign-in in Supabase Auth (the app offers only email) | Production |
 | 10, 13, 14, 17, 19 | Health-check path; a Render token scoped to Conver; model and budget; provider retention settings; delete the unused Gmail credentials from Render | Optional |
 
 ## 12. Release recommendation
@@ -342,7 +355,7 @@ For your review. It has not been opened.
 5. The staging smoke list passes.
 
 **Test plan:**
-- Run `npm ci && npm run test:deps && npm run check` (20/20 pass).
+- Run `npm ci && npm run test:deps && npm run check` (21/21 pass).
 - The CI run is green.
 - On staging, run the smoke list in `docs/DEPLOYMENT.md` with a disposable account: sign up, practice, voice, export, delete.
 
