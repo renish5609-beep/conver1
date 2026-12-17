@@ -1,7 +1,8 @@
 # Supabase recovery runbook
 
-Status on 2026-12-17: the production project `cxvxiljzaldufonioiyt` does not
-resolve (`ENOTFOUND`). Render's `SUPABASE_URL` still points at it. Sign-in,
+Status on 2026-12-17: the production project `cxvxiljzaldufonioiyt` reports
+status `INACTIVE` in Supabase (confirmed by the owner after a resume attempt
+that did not complete), and its host does not resolve (`ENOTFOUND`). Render's `SUPABASE_URL` still points at it. Sign-in,
 sync, stats, history, export and deletion are down for every signed-in user.
 Guest mode and the AI features do not depend on it.
 
@@ -42,6 +43,25 @@ instead. See [Project Pausing](https://supabase.com/docs/guides/platform/free-pr
    without signing in. Apply migration `0200` (RLS) before anything else.
 3. Nothing changes in Render: the URL and keys are the same.
 4. Continue with §4.
+
+**If the resume does not complete** (the status stays `INACTIVE` or goes
+back to it, instead of `ACTIVE_HEALTHY`):
+- **Database size:** a Free project can be resumed only if its database is
+  1 GB or smaller. A larger one has to be transferred to a paid organization
+  first ([Project Pausing](https://supabase.com/docs/guides/platform/free-project-pausing)).
+  That is a billing decision for you.
+- **Status page:** check status.supabase.com for an incident in the
+  project's region.
+- **Support:** if neither explains it, open a ticket from the dashboard
+  (Support), giving the project ref `cxvxiljzaldufonioiyt` and when the
+  resume was attempted.
+- **No resume possible:** download the backup the dashboard offers and
+  follow §3 (recreate). Users' passwords cannot be moved by this repository's
+  tooling, so restore the backup into the new project rather than
+  re-importing rows by hand.
+
+Live authentication and database tests wait until the status is
+`ACTIVE_HEALTHY`. Then run the check below before anything else.
 
 **Avoiding another pause.** A Free project pauses again after 7 quiet days.
 Real traffic normally keeps it awake, but a quiet week will not. The only
