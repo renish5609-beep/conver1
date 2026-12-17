@@ -1,4 +1,9 @@
 // Test-only preload: node -r scripts/fixtures/server-stubs.cjs server.js
+if (process.platform === 'win32' && process.send) {
+  process.on('message', message => {
+    if (message === 'test:terminate') process.emit('SIGTERM');
+  });
+}
 // Replaces the network boundaries of server.js with in-process doubles so the
 // routes' own logic (auth, ownership, validation, limits, error mapping) runs
 // without credentials or live services. Never loaded by the app itself.
