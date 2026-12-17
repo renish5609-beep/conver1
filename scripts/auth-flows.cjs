@@ -95,6 +95,13 @@ const { check, summary } = runner();
       assert.ok(!hosts.has('cxvxiljzaldufonioiyt.supabase.co'), 'the production project is never contacted');
     });
 
+    await check('eligible first-time members see onboarding on Home', async () => {
+      await p.waitForSelector('#page-home.active');
+      await p.waitForSelector('#onboarding-overlay', { state: 'visible' });
+      await p.click('#onboarding-overlay .ob-skip');
+      await p.waitForSelector('#onboarding-overlay', { state: 'hidden' });
+    });
+
     await check('session saves carry one stable client_id and no invented scores', async () => {
       srv.clear();
       await p.evaluate(async () => {
@@ -110,13 +117,20 @@ const { check, summary } = runner();
     });
 
     await check('delayed onboarding never covers account settings', async () => {
+      await p.clock.install();
       await p.evaluate(() => {
+        localStorage.removeItem('conver_onboarded');
         navTo('home');
         checkOnboarding();
         navTo('settings');
       });
-      await p.waitForTimeout(750);
+      await p.clock.runFor(1000);
       assert.equal(await p.isVisible('#onboarding-overlay'), false);
+      // Confirm the same fixture can show onboarding if the member stays on Home.
+      await p.evaluate(() => { navTo('home'); checkOnboarding(); });
+      await p.clock.runFor(1000);
+      assert.equal(await p.isVisible('#onboarding-overlay'), true);
+      await p.click('#onboarding-overlay .ob-skip');
     });
 
     await check('Export downloads the account export from the server', async () => {
