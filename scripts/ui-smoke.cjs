@@ -2,6 +2,10 @@ const {JSDOM,VirtualConsole}=require('jsdom');
 const fs=require('fs');
 let source=fs.readFileSync(process.argv[2],'utf8');
 const path=require('path');
+// The stylesheets index.html links, in order, read from disk.
+const appSheets=[...source.matchAll(/<link[^>]+rel="stylesheet"[^>]+href="\/([^"?]+\.css)/g)].map(m=>m[1]);
+const loadedAppCss=()=>appSheets.map(f=>fs.readFileSync(path.resolve(path.dirname(process.argv[2]),f),'utf8')).join('\n');
+if(!appSheets.includes('conver-ds.css'))throw Error('Could not read the app stylesheet list from index.html');
 source=source.replace('<script src="/studio-ui.js?v=14" defer></script>',()=>'<script>'+fs.readFileSync(path.resolve(path.dirname(process.argv[2]),'studio-ui.js'),'utf8')+'</script>');
 const issues=[];const requests=[];
 const vc=new VirtualConsole();vc.on('jsdomError',e=>issues.push(e.message));
@@ -31,8 +35,10 @@ setTimeout(async()=>{
  check('Top bar keeps distinct control groups',()=>{const header=d.querySelector('.app-header');if(!header.querySelector('.app-header-left .back-btn')||header.querySelectorAll('.app-header-center .chip').length!==3||!header.querySelector('.app-header-right .user-menu'))throw Error('Header grouping changed');});
  check('Only the primary header persists while scrolling',()=>{
   const connectedCss=fs.readFileSync(path.resolve(path.dirname(process.argv[2]),'studio-connected.css'),'utf8');
-  const plasmaCss=fs.readFileSync(path.resolve(path.dirname(process.argv[2]),'studio-plasma.css'),'utf8');
-  if(!d.querySelector('.app-header')||plasmaCss.includes('position:sticky'))throw Error('Internal sticky chrome remains');
+  // Every stylesheet the app loads, plus its inline styles: none may make
+  // internal chrome sticky (this used to read studio-plasma.css, since removed).
+  const loaded=loadedAppCss()+[...d.querySelectorAll('style')].map(s=>s.textContent).join('\n');
+  if(!d.querySelector('.app-header')||/position\s*:\s*sticky/.test(loaded))throw Error('Internal sticky chrome remains');
   if(!connectedCss.includes('.studio-connected .feedback-btn{display:none!important}')||!connectedCss.includes('.studio-connected .app-footer{display:none!important}'))throw Error('Redundant header/footer chrome remains visible');
   if(!connectedCss.includes('#user-avatar:not([style*="background-image"])'))throw Error('Olive account identity missing');
  });
@@ -60,7 +66,7 @@ setTimeout(async()=>{
  for(const page of ['debate','qbank','companion','realtime','coaches','practice'])check('Practice tab '+page,()=>{w.navTo('practice');w.switchPracticeTab(page);if(d.querySelector('#psub-'+page).style.display!=='block')throw Error('Tab panel hidden')});
  check('Question Bank rows carry question, category, level and a labelled Practice action',()=>{
   /* Replaces a snapshot of the retired pill markup (.qb-diff / .qb-meta>.tag) and
-     of studio-plasma.css, which no longer loads. Asserts the information each row
+     of studio-plasma.css, since removed. Asserts the information each row
      must still carry, that every row is real bank data, and that rows are escaped. */
   w.navTo('practice');w.switchPracticeTab('qbank');
   const rows=[...d.querySelectorAll('#qb-list .qb-item')];
@@ -88,7 +94,7 @@ setTimeout(async()=>{
  w.switchInsightsTab('skills');
  await new Promise(resolve=>setTimeout(resolve,120));
  check('Skills radar is sharp, legible and unclipped',()=>{
-  const css=fs.readFileSync(path.resolve(path.dirname(process.argv[2]),'studio-plasma.css'),'utf8');
+  const css=loadedAppCss();
   if(radar.dataset.studioRadar!=='enhanced'||radar.width<420||radar.height<360)throw Error('Enhanced radar did not render');
   if(!css.includes('#insights-tab-skills .radar-wrap')||!css.includes('#insights-tab-skills .skill-row'))throw Error('Skills typography system missing');
  });

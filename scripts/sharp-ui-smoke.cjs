@@ -5,7 +5,10 @@ const {JSDOM}=require('jsdom');
 
 const root=path.resolve(__dirname,'..');
 const css=name=>fs.readFileSync(path.join(root,'public',name),'utf8');
-const dom=new JSDOM(`<!doctype html><style>${css('studio.css')}\n${css('studio-concept.css')}\n${css('studio-connected.css')}\n${css('studio-plasma.css')}\n${css('studio-sharp.css')}</style>
+// Checks the studio-sharp layer over the layers beneath it, in load order.
+// In the app, conver-ds.css loads last and sets the final radii; its own
+// rules are covered by ui-smoke and the browser suites.
+const dom=new JSDOM(`<!doctype html><style>${css('studio.css')}\n${css('studio-concept.css')}\n${css('studio-connected.css')}\n${css('studio-sharp.css')}</style>
   <main class="studio-connected">
     <button id="button">Practice</button>
     <section id="panel" class="panel">Panel</section>

@@ -2,7 +2,7 @@
    Conver design system — the final, authoritative presentation layer.
 
    Load order: index.html inline styles → studio.css → studio-concept.css →
-   studio-connected.css → studio-plasma.css → studio-sharp.css → THIS FILE.
+   studio-connected.css → studio-sharp.css → THIS FILE.
    The earlier layers accumulated competing radii, fonts, gradients and
    decorative art; this layer defines one set of tokens and re-states every
    shared component against them. Selectors are prefixed with `html body`
