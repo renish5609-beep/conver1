@@ -11918,9 +11918,25 @@ function resetWarmup() {
 const CONVER_PUBLIC = window.CONVER_CONFIG || {};
 // Read before supabase-js consumes the URL fragment of an email link.
 const INITIAL_AUTH_HASH = window.location.hash || '';
-const SUPABASE_URL = CONVER_PUBLIC.supabaseUrl || 'https://cxvxiljzaldufonioiyt.supabase.co';
-const SUPABASE_ANON = CONVER_PUBLIC.supabaseAnonKey || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN4dnhpbGp6YWxkdWZvbmlvaXl0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODAzNDI1NTYsImV4cCI6MjA5NTkxODU1Nn0.SZp-NtyxcOijwL2noC_VYCR-vGPVXaPoIkBDwVbmot8';
-let sbClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
+// The hardcoded project is used only when /api/config.js did not load at all.
+// A deployment that loaded it but has no Supabase (e.g. a staging service for
+// AI tests) gets an inert client: accounts are unavailable there, and the
+// page never reaches another environment's project.
+const CONFIG_LOADED = typeof window.CONVER_CONFIG === 'object' && window.CONVER_CONFIG !== null;
+const ACCOUNTS_AVAILABLE = !CONFIG_LOADED || !!(CONVER_PUBLIC.supabaseUrl && CONVER_PUBLIC.supabaseAnonKey);
+const SUPABASE_URL = CONFIG_LOADED ? (CONVER_PUBLIC.supabaseUrl || '') : 'https://cxvxiljzaldufonioiyt.supabase.co';
+const SUPABASE_ANON = CONFIG_LOADED ? (CONVER_PUBLIC.supabaseAnonKey || '') : 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN4dnhpbGp6YWxkdWZvbmlvaXl0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODAzNDI1NTYsImV4cCI6MjA5NTkxODU1Nn0.SZp-NtyxcOijwL2noC_VYCR-vGPVXaPoIkBDwVbmot8';
+function inertAuthClient() {
+  const unavailable = () => ({ data: { user: null, session: null }, error: new Error('Accounts are not available on this deployment. You can keep practising as a guest.') });
+  return { auth: {
+    getSession: async () => ({ data: { session: null }, error: null }),
+    onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
+    signOut: async () => ({ error: null }),
+    setSession: async () => unavailable(), signUp: async () => unavailable(), resend: async () => unavailable(),
+    updateUser: async () => unavailable(), signInWithPassword: async () => unavailable(), resetPasswordForEmail: async () => unavailable(),
+  } };
+}
+let sbClient = ACCOUNTS_AVAILABLE ? supabase.createClient(SUPABASE_URL, SUPABASE_ANON) : inertAuthClient();
 // supabase-js keeps its session under sb-<project ref>-auth-token.
 const SUPABASE_STORAGE_KEY = (() => {
   try { return 'sb-' + new URL(SUPABASE_URL).hostname.split('.')[0] + '-auth-token'; } catch (e) { return null; }

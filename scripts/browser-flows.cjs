@@ -80,6 +80,26 @@ const ANSWER = 'I led the migration of our billing platform to a new provider, w
       });
     }
 
+    await check('accounts: a deployment without Supabase never reaches another project and says so', async () => {
+      // This server has no Supabase configured. The page used to fall back to the
+      // hardcoded production project; it may do that only if /api/config.js fails.
+      const { page, context } = await newPage(browser);
+      const supabaseHosts = new Set();
+      page.on('request', r => { const h = new URL(r.url()).hostname; if (h.endsWith('supabase.co')) supabaseHosts.add(h); });
+      await page.goto(process.env.CONVER_URL + '/app?auth=signup', { waitUntil: 'domcontentloaded' });
+      await page.waitForFunction(() => typeof showView === 'function');
+      await page.evaluate(() => showView('signup'));
+      await page.fill('#signup-email', 'someone@example.test');
+      await page.fill('#signup-password', 'a-long-password');
+      await page.evaluate(() => signUp());
+      assert.match(await page.textContent('#signup-error'), /not available on this deployment/);
+      await page.click('.auth-btn-guest').catch(() => page.evaluate(() => continueAsGuest()));
+      await page.waitForTimeout(500);
+      assert.deepEqual([...supabaseHosts], []);
+      assert.equal(await page.evaluate(() => ACCOUNTS_AVAILABLE), false);
+      await context.close();
+    });
+
     await check('performance: idle overview runs no infinite animation on a non-composited property', async () => {
       // Phase I measured ~60 style recalculations a second on an idle overview: the streak
       // chip pulsed box-shadow forever. Infinite animations may only touch opacity/transform.

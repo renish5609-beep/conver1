@@ -82,9 +82,13 @@ IPv6 grouping.
    5-minute cap limit this, and new engines are created with an explicit
    override policy. Changing existing engines needs an authorised ElevenLabs
    update.
-4. **The Supabase fallback in the page.** If `/api/config.js` cannot load,
-   the page falls back to the production project's public URL and anon key.
-   Every environment must set its own `SUPABASE_URL`.
+4. **The Supabase fallback in the page.** Only if `/api/config.js` fails to
+   load at all does the page fall back to the production project's public
+   URL and anon key. That script is served by the same server as the page,
+   so this happens only when the server itself is unreachable. A deployment
+   whose config has no Supabase gets an inert client: accounts show as
+   unavailable, and the page never contacts another environment's project.
+   `browser-flows` checks this.
 5. **Deepgram model improvement.** Unless requests opt out, Deepgram may keep
    audio to improve its models. This is a cost and privacy decision for the
    owner: see `docs/LEGAL_REVIEW_NOTES.md`.
