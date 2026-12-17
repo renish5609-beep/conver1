@@ -57,5 +57,16 @@ for (const f of tracked) {
 }
 
 fs.rmSync(tmp, { recursive: true, force: true });
+// Model IDs in shipped code must be ones lib/ai.js knows (its price table),
+// so a retired ID (claude-sonnet-4-5 broke production on 2026-11-30) cannot
+// come back unnoticed. Tests and docs are free to mention any ID.
+const known = new Set(Object.keys(require(path.join(root, 'lib/ai.js'))._PRICES || {}));
+if (!known.size) fail('lib/ai.js does not export _PRICES; cannot check model IDs');
+for (const f of tracked.filter(x => /^(server\.js|lib\/.+\.js|public\/.+\.(html|js))$/.test(x))) {
+  for (const m of fs.readFileSync(path.join(root, f), 'utf8').matchAll(/\bclaude-(?:fable|mythos|opus|sonnet|haiku|instant|\d)[a-z0-9.-]*/g)) {
+    if (!known.has(m[0])) fail(`${f}: model ID "${m[0]}" is not in lib/ai.js PRICES (retired or unknown)`);
+  }
+}
+
 if (failures) { console.error(`${failures} lint problem(s)`); process.exitCode = 1; }
 else console.log(`lint passed: ${jsFiles.length} JS files parse, inline scripts parse, no credential-shaped strings in ${tracked.length} tracked files`);
