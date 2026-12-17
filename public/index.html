@@ -3400,8 +3400,8 @@ h1, h2, h3 {
     </div>
 
     <div class="auth-divider"><span>or</span></div>
-    <button class="auth-btn-guest" onclick="continueAsGuest()">Continue as guest</button>
-    <div style="font-size:10.5px;color:var(--muted);text-align:center;margin-top:8px;line-height:1.6">
+    <button class="auth-btn-guest" aria-describedby="guest-save-note" onclick="continueAsGuest()">Continue as guest</button>
+    <div id="guest-save-note" style="font-size:12px;color:var(--muted);text-align:center;margin-top:8px;line-height:1.6">
       No account, nothing saved — progress resets when you leave.
     </div>
   </div>
@@ -12151,7 +12151,6 @@ function continueAsGuest() {
   try { localStorage.removeItem('conver_last_page'); } catch(e) {}
   navTo('home');
   hideAuthScreen();
-  showToast('', "Browsing as a guest — nothing here gets saved. Sign up anytime to keep your progress.");
 }
 
 function showView(v) {
@@ -12926,7 +12925,14 @@ function checkOnboarding() {
     try { return localStorage.getItem('conver_onboarded') === '1'; } catch(e) { return true; }
   })();
   if (!hasOnboarded && S.sessions === 0) {
-    setTimeout(() => showOnboarding(), 600);
+    const user = currentUser;
+    setTimeout(() => {
+      // Loading account data can finish after navigation or a change of user.
+      if (!user || currentUser !== user || isGuestMode || S.sessions !== 0) return;
+      if (!document.querySelector('#page-home.active') ||
+          document.querySelector('.modal-overlay:not(.hidden), #auth-screen:not(.hidden)')) return;
+      showOnboarding();
+    }, 600);
   }
 }
 

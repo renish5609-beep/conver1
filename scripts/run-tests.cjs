@@ -19,7 +19,7 @@ const GROUPS = {
     ['node', ['scripts/cdn-integrity.cjs']],
     ['node', ['scripts/check-csp-origins.cjs']],
     ['node', ['scripts/supabase-bundle.cjs', '--check']],
-    ['python3', ['scripts/verify-ui-preservation.py']],
+    [process.env.PYTHON || 'python3', ['-X', 'utf8', 'scripts/verify-ui-preservation.py']],
   ],
   unit: [
     ['node', ['scripts/stt-lifecycle-test.cjs']],

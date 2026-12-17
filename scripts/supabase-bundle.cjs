@@ -11,6 +11,8 @@ const root = path.resolve(__dirname, '..');
 const dir = path.join(root, 'supabase/migrations');
 const out = path.join(root, 'supabase/production_apply.sql');
 const files = fs.readdirSync(dir).filter(f => f.endsWith('.sql')).sort();
+// Git can check SQL out with CRLF. Keep generation and comparison canonical.
+const readSql = file => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
 
 function build() {
   const parts = [
@@ -26,7 +28,7 @@ function build() {
     '',
   ];
   for (const f of files) {
-    const sql = fs.readFileSync(path.join(dir, f), 'utf8').trimEnd();
+    const sql = readSql(path.join(dir, f)).trimEnd();
     if (/^\s*(begin|commit|rollback)\s*;/im.test(sql)) throw new Error(`${f} has its own transaction control; the bundle cannot wrap it`);
     parts.push(`-- ===== ${f} =====`, sql, '');
   }
@@ -36,7 +38,7 @@ function build() {
 
 const want = build();
 if (process.argv.includes('--check')) {
-  const have = fs.existsSync(out) ? fs.readFileSync(out, 'utf8') : '';
+  const have = fs.existsSync(out) ? readSql(out) : '';
   if (have !== want) { console.error('supabase/production_apply.sql is out of date: run node scripts/supabase-bundle.cjs'); process.exit(1); }
   console.log(`supabase/production_apply.sql matches ${files.length} migrations`);
 } else {

@@ -109,6 +109,16 @@ const { check, summary } = runner();
       assert.ok(!('storytelling' in saves[0].row) && !('conciseness' in saves[0].row));
     });
 
+    await check('delayed onboarding never covers account settings', async () => {
+      await p.evaluate(() => {
+        navTo('home');
+        checkOnboarding();
+        navTo('settings');
+      });
+      await p.waitForTimeout(750);
+      assert.equal(await p.isVisible('#onboarding-overlay'), false);
+    });
+
     await check('Export downloads the account export from the server', async () => {
       await p.evaluate(() => navTo('settings'));
       const [download] = await Promise.all([

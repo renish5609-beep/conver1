@@ -17,7 +17,10 @@ async function boot(extraEnv = {}, { anthropicUrl } = {}) {
     PATH: process.env.PATH, PORT: String(port), STUB_LOG: logFile, LOG_FORMAT: 'json',
     AI_MAX_RETRIES: '0', ...(anthropicUrl ? { ANTHROPIC_BASE_URL: anthropicUrl } : {}), ...extraEnv,
   };
-  const child = spawn(process.execPath, ['-r', path.join(__dirname, 'server-stubs.cjs'), 'server.js'], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const stdio = ['ignore', 'pipe', 'pipe'];
+  // Windows kill() forcibly terminates Node. Exercise the same handler via test-only IPC.
+  if (process.platform === 'win32') stdio.push('ipc');
+  const child = spawn(process.execPath, ['-r', path.join(__dirname, 'server-stubs.cjs'), 'server.js'], { cwd: root, env, stdio });
   let output = '';
   let exited = null;
   child.stdout.on('data', d => { output += d; });
@@ -54,7 +57,14 @@ async function boot(extraEnv = {}, { anthropicUrl } = {}) {
     port, base, req, calls, clear, logs, waitForLog, child,
     output: () => output,
     exited: () => exited,
-    stop: () => new Promise(resolve => { if (exited) return resolve(); child.once('exit', resolve); child.kill('SIGTERM'); }),
+    stop: () => new Promise(resolve => {
+      if (exited) return resolve();
+      child.once('exit', resolve);
+      if (!child.connected) return child.kill('SIGTERM');
+      child.send('test:terminate');
+      const timer = setTimeout(() => child.kill(), 10000);
+      child.once('exit', () => clearTimeout(timer));
+    }),
   };
 }
 
