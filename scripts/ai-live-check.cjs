@@ -30,6 +30,17 @@
 // The script then reads the server's own usage metrics and estimated cost.
 // A workflow passes only on a real model response that the app rendered.
 // Nothing is stubbed on the AI path.
+//
+// Opt-in: --structured adds six more AI calls (no more; a seventh is refused
+// in the page), each made by the app's own function with synthetic input:
+//   interview  _rtGenerateNextInterviewQuestion   one follow-up question
+//   debate     getDebateOpenings (coach and opponent), scoreDebate
+//   coaching   scoreVoiceSession, generateCoachNotes
+// Every raw reply is checked against the contract the frontend parses
+// (CONTRACTS below) and fails closed: an empty, cut-off, malformed or
+// incomplete reply fails, even where the app itself would fall back or clamp.
+// The token budget is unchanged (60000 by default); see
+// docs/ANTHROPIC_LIVE_TEST.md for the estimate and the features not covered.
 const { spawn } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -44,6 +55,94 @@ if (!(process.env.NODE_PATH || '').includes(testLibs)) {
   process.env.NODE_PATH = [testLibs, process.env.NODE_PATH].filter(Boolean).join(path.delimiter);
   require('node:module').Module._initPaths();
 }
+// ── Response contracts ───────────────────────────────────────────────────────
+// What the frontend's parsers need from each structured reply, stated
+// strictly. Each returns the parsed value or throws with the reason.
+// Exported (when this file is required, not run) for the offline tests.
+const STAGE_DIRECTION = /\*[^*\n]+\*/;
+const ENDS_COMPLETE = /[.!?]["'”’)]?$/;
+function proseReply(raw, { min = 20, max = 900 } = {}) {
+  if (typeof raw !== 'string' || !raw.trim()) throw new Error('empty reply');
+  const t = raw.trim();
+  if (t.length < min) throw new Error(`too short (${t.length} chars)`);
+  if (t.length > max) throw new Error(`too long (${t.length} chars)`);
+  if (STAGE_DIRECTION.test(t)) throw new Error('contains an asterisk stage direction');
+  if (/^[{[]|```/.test(t)) throw new Error('JSON or markdown where spoken text was asked for');
+  if (!ENDS_COMPLETE.test(t)) throw new Error('does not end a sentence (cut off?)');
+  return t;
+}
+// The frontend's extraction: strip code fences, take the outermost {...}.
+function jsonReply(raw) {
+  if (typeof raw !== 'string' || !raw.trim()) throw new Error('empty reply');
+  const m = raw.replace(/```json|```/g, '').trim().match(/\{[\s\S]*\}/);
+  if (!m) throw new Error('no JSON object (malformed or cut off)');
+  let o;
+  try { o = JSON.parse(m[0]); } catch (e) { throw new Error(`JSON does not parse (malformed or cut off): ${e.message}`); }
+  if (!o || typeof o !== 'object' || Array.isArray(o)) throw new Error('JSON is not an object');
+  return o;
+}
+// Scores: the prompts ask for 1-10. The app accepts numeric strings and
+// clamps; the contract does not clamp, so an out-of-range score fails.
+function needScores(o, required, optional = []) {
+  const bad = (k, v) => { throw new Error(`${k} must be a score from 1 to 10, got ${JSON.stringify(v)}`); };
+  const num = v => (typeof v === 'number' ? v : (typeof v === 'string' && v.trim() ? Number(v) : NaN));
+  for (const k of required) { const n = num(o[k]); if (!(Number.isFinite(n) && n >= 1 && n <= 10)) bad(k, o[k]); }
+  for (const k of optional) if (o[k] !== undefined && o[k] !== null) { const n = num(o[k]); if (!(Number.isFinite(n) && n >= 1 && n <= 10)) bad(k, o[k]); }
+}
+function needText(o, keys) {
+  for (const k of keys) {
+    if (typeof o[k] !== 'string' || !o[k].trim()) throw new Error(`${k} must be non-empty text, got ${JSON.stringify(o[k])}`);
+    if (STAGE_DIRECTION.test(o[k])) throw new Error(`${k} contains an asterisk stage direction`);
+  }
+}
+// The frontend's clean-up of a generated interview question.
+const cleanQuestion = raw => String(raw).trim().replace(/^["']|["']$/g, '').replace(/^(Question:|Next question:)\s*/i, '');
+const CONTRACTS = {
+  // _rtGenerateNextInterviewQuestion: ONE question, no preamble or label.
+  interviewQuestion(raw) {
+    const q = cleanQuestion(proseReply(raw, { min: 10, max: 400 }));
+    if (!q.endsWith('?')) throw new Error('not a question (no closing "?")');
+    if (/\n\s*\n/.test(q) || (q.match(/\?/g) || []).length > 2) throw new Error('more than one question');
+    if (/^(here is|here's|sure|okay|great)\b/i.test(q)) throw new Error('has a preamble');
+    return q;
+  },
+  // getDebateOpenings: two spoken sentences, no stage directions.
+  debateOpening(raw) { return proseReply(raw, { min: 20, max: 900 }); },
+  // scoreDebate
+  debateScore(raw) {
+    const o = jsonReply(raw);
+    needScores(o, ['clarity', 'persuasion', 'confidence']);
+    needText(o, ['verdict', 'top_strength', 'top_improvement', 'pressure_response']);
+    return o;
+  },
+  // scoreVoiceSession: three scores required, the other two optional.
+  voiceSessionScore(raw) {
+    const o = jsonReply(raw);
+    needScores(o, ['clarity', 'confidence', 'persuasion'], ['storytelling', 'conciseness']);
+    needText(o, ['verdict', 'arc', 'top_strength', 'top_improvement']);
+    return o;
+  },
+  // generateCoachNotes: exactly the three notes the prompt asks for.
+  coachNotes(raw) {
+    const o = jsonReply(raw);
+    if (!Array.isArray(o.notes)) throw new Error('notes must be an array');
+    if (o.notes.length !== 3) throw new Error(`expected 3 notes, got ${o.notes.length}`);
+    o.notes.forEach((n, i) => {
+      if (!n || typeof n !== 'object') throw new Error(`note ${i + 1} is not an object`);
+      needText(n, ['text', 'pattern']);
+      const words = n.pattern.trim().split(/\s+/).length;
+      if (words > 3) throw new Error(`note ${i + 1} pattern has ${words} words (max 3)`);
+    });
+    return o;
+  },
+};
+// Calls the structured phase may make: one interview, three debate, two coaching.
+const STRUCTURED_MAX_CALLS = 6;
+if (require.main !== module) {
+  module.exports = { CONTRACTS, cleanQuestion, STRUCTURED_MAX_CALLS };
+  return;
+}
+
 if (!process.argv.includes('--live')) {
   console.log('Refusing to run without --live (this makes paid Anthropic API calls).');
   process.exit(2);
@@ -70,8 +169,28 @@ if (TARGET) {
   process.exit(2);
 }
 
+const STRUCTURED = process.argv.includes('--structured');
 const ANSWER = 'I led the migration of our billing platform to a new provider, which cut processing costs by thirty percent and kind of improved reliability for every customer.';
 const WARMUP_ANSWER = 'When I explain a project to a new team, I start with the problem it solves, then the one decision that matters most, and I finish by asking what they need from me this week.';
+// Synthetic input for --structured. Only input is synthetic; every reply
+// checked is the model's.
+const INTERVIEW_TURN = { prompt: 'Tell me about a project you led from start to finish.', response: ANSWER };
+const DEBATE_TOPIC = 'Remote work makes teams more productive';
+const DEBATE_USER = [
+  'Remote work removes the commute, and our own team tracked that people put roughly an hour of that time back into focused work every single day.',
+  'Collaboration does not need a shared office; written decisions and short scheduled calls made our planning faster, because nobody waited for a meeting room.',
+  'You keep saying culture suffers, but our retention went up after we went remote, and people who stay longer are the ones who build the culture you care about.',
+];
+const DEBATE_OPPONENT = [
+  'An hour saved means nothing if the work that matters happens in hallway conversations your remote people never hear.',
+  'Scheduled calls are exactly the problem: innovation comes from the unplanned conversation, and you have engineered it out.',
+];
+const VOICE_CONVERSATION = [
+  { role: 'assistant', content: 'Tell me about a time you had to deliver bad news to a client.' },
+  { role: 'user', content: 'Last spring our launch slipped by two weeks, so I called the client before the status report went out, explained the cause, and offered a revised plan with two fallback dates.' },
+  { role: 'assistant', content: 'How did they react, and what would you change next time?' },
+  { role: 'user', content: 'They were frustrated at first, but the early call kept their trust. Next time I would share the risk a week earlier, when it first showed up in our tracking.' },
+];
 const freePort = () => new Promise(resolve => { const s = net.createServer(); s.listen(0, () => { const { port } = s.address(); s.close(() => resolve(port)); }); });
 const results = [];
 const record = (name, ok, detail) => { results.push({ name, ok, detail }); console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ' :: ' + detail : ''}`); };
@@ -160,6 +279,8 @@ async function runWorkflows(base) {
       }
     } catch (e) { record('Warmup question and grading', false, e.message); }
 
+    if (STRUCTURED) await runStructured(page);
+
     // Speech-to-text is out of scope here: a guest cannot get an STT token, and
     // the app logs that, then falls back to the browser's own recognition.
     const pageErrors = errors.filter(e => !/Failed to load resource|favicon|net::|Failed to start Scribe STT/.test(e));
@@ -169,6 +290,118 @@ async function runWorkflows(base) {
     await browser.close();
   }
 
+}
+
+// The app's own functions run with synthetic input. A wrapper around the
+// page's callAI records each raw reply and refuses any call past the cap.
+// Each check expects an exact number of calls; any error, fallback or
+// contract failure fails it.
+async function runStructured(page) {
+  console.log(`\nStructured checks (opt-in, at most ${STRUCTURED_MAX_CALLS} AI calls):`);
+  await page.evaluate(max => {
+    window.__liveCalls = [];
+    window.__liveCallCount = 0;
+    const original = callAI;
+    window.__liveRestore = () => { callAI = original; };
+    callAI = async function (messages, system, maxTokens) {
+      window.__liveCallCount++;
+      const rec = { raw: null, error: null };
+      window.__liveCalls.push(rec);
+      if (window.__liveCallCount > max) { rec.error = `call cap of ${max} reached`; throw new Error(rec.error); }
+      try { rec.raw = await original(messages, system, maxTokens); return rec.raw; } catch (e) { rec.error = e.message; throw e; }
+    };
+  }, STRUCTURED_MAX_CALLS);
+  const takeCalls = () => page.evaluate(() => window.__liveCalls.splice(0));
+  // Runs one step: `act` drives the app; `verify` checks the calls and the
+  // app's own result and returns a short detail, or throws.
+  const step = async (name, expectedCalls, act, verify) => {
+    try {
+      const appResult = await act();
+      const calls = await takeCalls();
+      if (calls.length !== expectedCalls) throw new Error(`expected ${expectedCalls} AI call(s), saw ${calls.length}`);
+      const failed = calls.find(c => c.error || typeof c.raw !== 'string');
+      if (failed) throw new Error(`AI call failed: ${failed.error || 'no text'}`);
+      record(name, true, verify(calls.map(c => c.raw), appResult));
+    } catch (e) {
+      await takeCalls().catch(() => {});
+      record(name, false, e.message);
+    }
+  };
+
+  await step('structured: interview follow-up question', 1,
+    () => page.evaluate(turn => {
+      RealTimeAnalyzer.userResponses = [turn];
+      RealTimeAnalyzer.maxRounds = 5;
+      RealTimeAnalyzer.currentPromptIdx = 1;
+      return _rtGenerateNextInterviewQuestion();
+    }, INTERVIEW_TURN),
+    ([raw], question) => {
+      const q = CONTRACTS.interviewQuestion(raw);
+      // The app falls back to a stock question on any failure; it must have used the reply.
+      if (question !== q) throw new Error(`the app showed ${JSON.stringify(question)}, not the model's question`);
+      return q;
+    });
+
+  await step('structured: debate openings (coach and opponent)', 2,
+    () => page.evaluate(async topic => {
+      debateTopic = topic; debateSide = 'for'; debateCoachA = 'Blaze'; debateCoachB = 'Rex';
+      debateHistoryA = []; debateHistoryB = [];
+      await getDebateOpenings();
+      return {
+        status: document.getElementById('debate-global-status').textContent,
+        coach: (debateHistoryA[0] || {}).content, opponent: (debateHistoryB[0] || {}).content,
+      };
+    }, DEBATE_TOPIC),
+    (raws, app) => {
+      raws.forEach(r => CONTRACTS.debateOpening(r));
+      if (!/Your turn/.test(app.status)) throw new Error(`debate status: ${JSON.stringify(app.status)}`);
+      if (!raws.includes(app.coach) || !raws.includes(app.opponent) || app.coach === app.opponent) throw new Error('the app did not keep both replies');
+      return `coach: ${app.coach.slice(0, 70)} | opponent: ${app.opponent.slice(0, 70)}`;
+    });
+
+  await step('structured: debate scoring', 1,
+    () => page.evaluate(async ({ user, opp }) => {
+      debateUserArgs = user.slice(); debateOppResponses = opp.slice();
+      const before = S.sessions;
+      await scoreDebate();
+      const el = document.getElementById('debate-final-scores');
+      return { failed: /Couldn't score/.test(el.textContent), nums: [...el.querySelectorAll('.score-num')].map(n => n.textContent), added: S.sessions - before, saved: (S.history[0] || {}).scenario };
+    }, { user: DEBATE_USER, opp: DEBATE_OPPONENT }),
+    ([raw], app) => {
+      const o = CONTRACTS.debateScore(raw);
+      if (app.failed || app.nums.length !== 3 || app.added !== 1 || app.saved !== 'Debate') throw new Error(`app result ${JSON.stringify(app)}`);
+      return `clarity ${o.clarity}, persuasion ${o.persuasion}, confidence ${o.confidence}; shown ${app.nums.join('/')}`;
+    });
+
+  await step('structured: coaching conversation scoring', 1,
+    () => page.evaluate(async conv => {
+      S.voiceChatHistory = conv.slice(); currentVoiceCoach = 'Blaze';
+      const before = S.sessions;
+      await scoreVoiceSession();
+      const el = document.getElementById('voice-scores');
+      return { failed: /Couldn't score/.test(el.textContent), nums: [...el.querySelectorAll('.score-num')].map(n => n.textContent), added: S.sessions - before, saved: (S.history[0] || {}).scenario };
+    }, VOICE_CONVERSATION),
+    ([raw], app) => {
+      const o = CONTRACTS.voiceSessionScore(raw);
+      if (app.failed || app.nums.length !== 3 || app.added !== 1 || app.saved !== 'Voice Session') throw new Error(`app result ${JSON.stringify(app)}`);
+      return `clarity ${o.clarity}, confidence ${o.confidence}, persuasion ${o.persuasion}; arc: ${o.arc.slice(0, 80)}`;
+    });
+
+  // Uses the sessions scored above (Practice, Debate, Coaching) as its input.
+  await step('structured: coach notes', 1,
+    () => page.evaluate(async () => {
+      const before = coachNotes.length;
+      await generateCoachNotes();
+      return { added: coachNotes.length - before, top: coachNotes.slice(0, 3).map(n => n.text), shown: document.getElementById('coach-notes-list').textContent };
+    }),
+    ([raw], app) => {
+      const o = CONTRACTS.coachNotes(raw);
+      if (app.added !== 3 || !o.notes.every(n => app.shown.includes(n.text.trim().slice(0, 40)))) throw new Error(`app result: ${app.added} notes added`);
+      return o.notes.map(n => n.pattern).join(', ');
+    });
+
+  const total = await page.evaluate(() => { window.__liveRestore(); return window.__liveCallCount; });
+  record('structured: stayed within the AI call cap', total <= STRUCTURED_MAX_CALLS, `${total} of ${STRUCTURED_MAX_CALLS} calls`);
 }
 
 async function runRemote() {

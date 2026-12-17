@@ -106,6 +106,75 @@ Expected ending: `6/6 live checks passed against https://conver-staging.onrender
 If a free instance was asleep, the first `/readyz` can take up to a minute.
 Run the command again if it times out.
 
+### Optional: structured interview, debate and coaching checks
+
+Add `--structured` to run six more model calls, each made by the app's own
+function with synthetic input:
+
+```bash
+METRICS_TOKEN=<the staging METRICS_TOKEN> npm run test:live:ai -- --target https://conver-staging.onrender.com --structured
+```
+
+| Check | App function | Calls | The reply must |
+| --- | --- | --- | --- |
+| Interview follow-up | `_rtGenerateNextInterviewQuestion` | 1 | be one question ending in `?`, with no preamble or label, under 400 characters, and be what the app shows (not its stock fallback question) |
+| Debate openings | `getDebateOpenings` (coach and opponent) | 2 | be spoken text that ends a sentence, with no `*stage directions*`, JSON or markdown |
+| Debate scoring | `scoreDebate` | 1 | be a JSON object with `clarity`, `persuasion`, `confidence` from 1 to 10, and non-empty `verdict`, `top_strength`, `top_improvement`, `pressure_response`; the app renders three scores and saves a Debate session |
+| Coaching conversation scoring | `scoreVoiceSession` | 1 | be a JSON object with `clarity`, `confidence`, `persuasion` from 1 to 10 (`storytelling`, `conciseness` optional, same range), and non-empty `verdict`, `arc`, `top_strength`, `top_improvement`; the app renders and saves a Voice Session |
+| Coach notes | `generateCoachNotes` | 1 | be a JSON object whose `notes` holds exactly 3 entries, each with non-empty `text` and a `pattern` of at most 3 words; the app shows them |
+
+How it fails closed:
+- **Exact call counts.** A wrapper around the page's `callAI` records each raw
+  reply. A check with fewer or more calls than listed fails. A seventh call
+  is refused in the page, and the last line reports `N of 6 calls`.
+- **Cut-off replies fail.** A reply that stops at `max_tokens` is an error
+  from the server, and the check fails with "The AI reply was cut off", even
+  where the app would quietly use a fallback (the interview question does).
+  A reply that ends mid-sentence or mid-JSON fails its contract.
+- **No clamping.** The app accepts numeric strings and clamps scores to 0–10.
+  The check accepts numeric strings too, but fails on a missing, non-numeric
+  or out-of-range score.
+- **Dependent steps fail too.** Coach notes need two saved sessions. If
+  debate and coaching scoring fail, coach notes make no call and fail as
+  well.
+
+The input is synthetic: an interview answer, three debate arguments with two
+opposing counters, and a four-turn coaching conversation (in
+`scripts/ai-live-check.cjs`). Every reply checked is the model's.
+
+**Budget.** The default token budget is unchanged: in local mode
+`AI_DAILY_TOKEN_BUDGET` is 60000 unless `LIVE_TOKEN_BUDGET` is set, and in
+`--target` mode it is the target's own. Each structured call is roughly
+1,000–3,000 input tokens (the scoring rubric is long) plus up to 1,000 output
+tokens. So the full run is about 11 calls and roughly 15,000–40,000 tokens,
+which fits the default. If the budget runs out, the remaining checks fail with
+the daily-limit message. Raise `LIVE_TOKEN_BUDGET` rather than skipping
+checks.
+
+Expected ending with `--structured`: `12/12 live checks passed against …`.
+
+**Not covered (gaps).** These features call the AI but are not checked,
+because they depend on the microphone, the camera, or a live voice session:
+- Real-Time interview **scoring** (`endRealTimeSession`), which mixes the AI
+  scores with camera metrics. Only its follow-up question is checked.
+- Debate rebuttal rounds (`stopDebateListening`), which start from
+  speech-to-text. Their reply contract is the same as the openings.
+- Cold Open (`stopCOListening`, `endColdOpen`) and the live Voice Session
+  replies (`startVoiceSession`, `_veUnlockAudio`). The coaching **score** of a
+  conversation is checked.
+- Tone analysis (`analyzeTone`, `detectTone`), Warmup voice start
+  (`startWarmupVoice`), and the daily challenge (`renderDailyChallenge`).
+- Streaming replies to the Speech Engine (`/api/voice`), text-to-speech and
+  speech-to-text. ElevenLabs and Deepgram are never contacted by this test.
+
+Offline, `node scripts/ai-live-check-test.cjs` tests the contracts against
+good, malformed, cut-off and out-of-range replies. With `--browser` it also
+runs the structured checks against a local fake API three ways: replies that
+meet each contract (12/12), malformed replies (each check fails with its
+reason), and replies stopped at `max_tokens` (each check fails). Mutation
+tests confirmed that loosening a contract, or ignoring a failed call, makes
+these tests fail. They run in `npm run check`, with no key and no network.
+
 ### If something fails
 
 Staging's logs are in Render → `conver-staging` → **Logs**. Search for
