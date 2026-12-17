@@ -1,9 +1,18 @@
 // Minimal LIVE verification of the Anthropic integration through the real app.
 //
-//   ANTHROPIC_API_KEY=... node scripts/ai-live-check.cjs --live
+// Two ways to run it; neither is part of `npm run check` or CI, because it
+// spends real money. Without --live it exits before sending anything.
 //
-// This is not part of `npm run check` or CI: it spends real money. Without
-// --live and a key it exits without making any request.
+//   Against a deployed STAGING service. The key stays on the host and
+//   never touches this machine:
+//     npm run test:live:ai -- --target https://<staging-host>
+//     (optional: METRICS_TOKEN=<staging's METRICS_TOKEN> to read usage and cost)
+//   The script refuses production hosts. It refuses a target whose /readyz
+//   shows text-to-speech or voice sessions configured, so ElevenLabs cannot be
+//   reached through it. It refuses a target whose AI is not configured.
+//
+//   Locally, with the key in this machine's environment:
+//     ANTHROPIC_API_KEY=... npm run test:live:ai
 //
 // The script boots server.js with only the Anthropic key. The server's own
 // default model is used unless ANTHROPIC_MODEL is set. A daily token budget
@@ -39,8 +48,25 @@ if (!process.argv.includes('--live')) {
   console.log('Refusing to run without --live (this makes paid Anthropic API calls).');
   process.exit(2);
 }
-if (!process.env.ANTHROPIC_API_KEY) {
-  console.log('ANTHROPIC_API_KEY is not set. Add it to the environment first; nothing was sent.');
+const targetArg = process.argv.indexOf('--target');
+const TARGET = targetArg > 0 ? String(process.argv[targetArg + 1] || '').replace(/\/+$/, '') : '';
+const PRODUCTION_HOSTS = ['conver.services', 'www.conver.services', 'conver-j8r1.onrender.com'];
+if (TARGET) {
+  let u;
+  try { u = new URL(TARGET); } catch { console.log(`--target is not a URL: ${TARGET}`); process.exit(2); }
+  if (PRODUCTION_HOSTS.includes(u.hostname)) {
+    console.log(`Refusing: ${u.hostname} is production. Run this against a staging deployment.`);
+    process.exit(2);
+  }
+  // Node's fetch honours HTTPS_PROXY and an extra CA only when set at start-up.
+  if ((process.env.HTTPS_PROXY || process.env.https_proxy) && !process.env.NODE_USE_ENV_PROXY) {
+    const env = { ...process.env, NODE_USE_ENV_PROXY: '1', NODE_NO_WARNINGS: '1' };
+    if (!env.NODE_EXTRA_CA_CERTS && fs.existsSync('/root/.ccr/ca-bundle.crt')) env.NODE_EXTRA_CA_CERTS = '/root/.ccr/ca-bundle.crt';
+    const r = require('node:child_process').spawnSync(process.execPath, process.argv.slice(1), { stdio: 'inherit', env });
+    process.exit(r.status === null ? 1 : r.status);
+  }
+} else if (!process.env.ANTHROPIC_API_KEY) {
+  console.log('ANTHROPIC_API_KEY is not set, and no --target was given. Nothing was sent.');
   process.exit(2);
 }
 
@@ -50,48 +76,46 @@ const freePort = () => new Promise(resolve => { const s = net.createServer(); s.
 const results = [];
 const record = (name, ok, detail) => { results.push({ name, ok, detail }); console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ' :: ' + detail : ''}`); };
 
-(async () => {
-  const port = await freePort();
-  const metricsToken = crypto.randomBytes(24).toString('hex');
-  const pass = ['PATH', 'HOME', 'HTTPS_PROXY', 'HTTP_PROXY', 'https_proxy', 'http_proxy', 'NO_PROXY', 'no_proxy',
-    'ANTHROPIC_API_KEY', 'ANTHROPIC_MODEL', 'ANTHROPIC_VOICE_MODEL', 'ANTHROPIC_EFFORT'];
-  const env = { PORT: String(port), LOG_FORMAT: 'json', METRICS_TOKEN: metricsToken,
-    AI_DAILY_TOKEN_BUDGET: process.env.LIVE_TOKEN_BUDGET || '60000', AI_MAX_RETRIES: '1' };
-  for (const k of pass) if (process.env[k]) env[k] = process.env[k];
-  // A base-URL override (e.g. the local fake API) is only a plumbing self-test.
-  const selfTest = !!process.env.ANTHROPIC_BASE_URL;
-  if (selfTest) {
-    env.ANTHROPIC_BASE_URL = process.env.ANTHROPIC_BASE_URL;
-    console.log(`SELF-TEST against ${process.env.ANTHROPIC_BASE_URL}: these results are NOT live verification.\n`);
+async function preflightRemote() {
+  let ready;
+  try {
+    const res = await fetch(TARGET + '/readyz', { signal: AbortSignal.timeout(60000) });
+    ready = await res.json();
+  } catch (e) {
+    console.log(`Cannot read ${TARGET}/readyz (${e.message}). Is this branch deployed there? A free instance can take a minute to wake.`);
+    process.exit(2);
   }
-  // Node's fetch ignores HTTPS_PROXY unless asked; a sandbox CA may be needed.
-  if (env.HTTPS_PROXY || env.https_proxy) env.NODE_USE_ENV_PROXY = '1';
-  for (const ca of [process.env.NODE_EXTRA_CA_CERTS, '/root/.ccr/ca-bundle.crt']) if (ca && fs.existsSync(ca)) { env.NODE_EXTRA_CA_CERTS = ca; break; }
+  const c = ready.components || {};
+  console.log(`target ${TARGET}: ai ${c.ai}, model ${ready.models && ready.models.chat}, tts ${c.tts}, voice_sessions ${c.voice_sessions}, accounts ${c.accounts}`);
+  if (!c.ai || c.ai === 'not_configured') { console.log('Refusing: ANTHROPIC_API_KEY is not configured on the target.'); process.exit(2); }
+  if (c.tts !== 'not_configured' || c.voice_sessions !== 'not_configured') {
+    console.log('Refusing: the target has ElevenLabs configured (tts or voice sessions). Remove ELEVENLABS_API_KEY or set SPEECH_ENGINE_MODE=off on staging first.');
+    process.exit(2);
+  }
+  return ready;
+}
 
-  let serverLog = '';
-  const server = spawn(process.execPath, ['-r', path.join(__dirname, 'fixtures', 'live-guard.cjs'), 'server.js'], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
-  server.stdout.on('data', d => { serverLog += d; });
-  server.stderr.on('data', d => { serverLog += d; });
-  const base = `http://127.0.0.1:${port}`;
-  for (let i = 0; i < 100; i++) { try { await fetch(base + '/healthz'); break; } catch { await new Promise(r => setTimeout(r, 100)); } }
+async function runWorkflows(base) {
   process.env.CONVER_URL = base;
-
+  const appOrigin = new URL(base).origin;
   const { launch, newPage, enterAsGuest } = require('./browser-harness.cjs');
   const browser = await launch();
   try {
     const { page, errors, context } = await newPage(browser);
-    // Registered last, so it runs first: anything that is not the local app
+    // Registered last, so it runs first: anything that is not the app
     // or the CDN (which the harness answers from disk) is aborted.
     await page.route(() => true, route => {
       const u = new URL(route.request().url());
-      if (['127.0.0.1', 'localhost'].includes(u.hostname)) return route.continue();
+      if (u.origin === appOrigin) return route.continue();
       if (/cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com/.test(u.hostname)) return route.fallback();
       return route.abort();
     });
-    // Text-to-speech is deliberately unconfigured, so /api/speak answers 503.
-    // Any other failed response from the app is reported.
+    // Speech is out of scope: text-to-speech is deliberately unconfigured (503),
+    // and guests get no speech-to-text token (401). Any other failed response
+    // from the app is reported.
+    const SPEECH_ROUTES = ['/api/speak', '/api/stt-token', '/api/deepgram-token'];
     const badResponses = [];
-    page.on('response', r => { const u = new URL(r.url()); if (r.status() >= 400 && u.hostname === '127.0.0.1' && u.pathname !== '/api/speak') badResponses.push(`${r.status()} ${u.pathname}`); });
+    page.on('response', r => { const u = new URL(r.url()); if (r.status() >= 400 && u.origin === appOrigin && !SPEECH_ROUTES.includes(u.pathname)) badResponses.push(`${r.status()} ${u.pathname}`); });
     await enterAsGuest(page);
 
     // 1. Practice Lab
@@ -127,20 +151,72 @@ const record = (name, ok, detail) => { results.push({ name, ok, detail }); conso
       const q = await page.evaluate(() => wuCurrentQuestion);
       record('Warmup question is generated', !!(q && q.question), q ? q.question : 'no question');
       if (q && q.question) {
-        await page.evaluate(t => { if (typeof stopWarmupVoice === 'function') try { stopWarmupVoice(); } catch {} wuTranscript = t; }, WARMUP_ANSWER);
+        await page.evaluate(t => { if (typeof stopWarmupListening === 'function') try { stopWarmupListening(); } catch {} wuTranscript = t; }, WARMUP_ANSWER);
         await page.evaluate(() => submitWarmupAnswer());
+        await page.waitForTimeout(1200); // let the score count-up finish
         const g = await page.evaluate(() => ({ score: document.getElementById('wu-score-num').textContent, line: document.getElementById('wu-coaching-line').textContent, shown: document.getElementById('wu-score-panel').style.display }));
         const n = Number(g.score);
         record('Warmup answer is graded', g.shown === 'block' && Number.isFinite(n) && n >= 0 && n <= 100 && g.line.length > 5, JSON.stringify(g));
       }
     } catch (e) { record('Warmup question and grading', false, e.message); }
 
-    const pageErrors = errors.filter(e => !/Failed to load resource|favicon|net::/.test(e));
+    // Speech-to-text is out of scope here: a guest cannot get an STT token, and
+    // the app logs that, then falls back to the browser's own recognition.
+    const pageErrors = errors.filter(e => !/Failed to load resource|favicon|net::|Failed to start Scribe STT/.test(e));
     record('no page errors and no failed app requests', pageErrors.length === 0 && badResponses.length === 0, [...pageErrors, ...badResponses].slice(0, 4).join(' | '));
     await context.close();
   } finally {
     await browser.close();
   }
+
+}
+
+async function runRemote() {
+  const ready = await preflightRemote();
+  const loopback = ['127.0.0.1', 'localhost', '::1'].includes(new URL(TARGET).hostname);
+  console.log(loopback
+    ? `Run against a LOCAL target (${TARGET}): this is not a staging verification.\n`
+    : `LIVE run against ${TARGET}. Spend is capped by the target's AI_DAILY_TOKEN_BUDGET.\n`);
+  await runWorkflows(TARGET);
+  const after = await fetch(TARGET + '/readyz').then(r => r.json()).catch(() => null);
+  record('target AI is healthy after the run', !!after && after.components && after.components.ai === 'ok', after ? `ai ${after.components.ai}` : 'readyz unreadable');
+  if (process.env.METRICS_TOKEN) {
+    const m = await fetch(TARGET + '/internal/metrics', { headers: { Authorization: 'Bearer ' + process.env.METRICS_TOKEN } }).then(r => r.ok ? r.json() : null).catch(() => null);
+    console.log('\nAI usage since the target started (server metrics):', m ? JSON.stringify(m.ai.byModel, null, 2) : 'unavailable (check METRICS_TOKEN)');
+  } else {
+    console.log('\nSet METRICS_TOKEN to the target\'s value to print usage and estimated cost; otherwise see the Anthropic Console usage page.');
+  }
+  const failed = results.filter(r => !r.ok);
+  console.log(`\n${results.length - failed.length}/${results.length} live checks passed against ${TARGET} (model ${ready.models && ready.models.chat}).`);
+  process.exitCode = failed.length ? 1 : 0;
+}
+
+(async () => {
+  if (TARGET) return runRemote();
+  const port = await freePort();
+  const metricsToken = crypto.randomBytes(24).toString('hex');
+  const pass = ['PATH', 'HOME', 'HTTPS_PROXY', 'HTTP_PROXY', 'https_proxy', 'http_proxy', 'NO_PROXY', 'no_proxy',
+    'ANTHROPIC_API_KEY', 'ANTHROPIC_MODEL', 'ANTHROPIC_VOICE_MODEL', 'ANTHROPIC_EFFORT'];
+  const env = { PORT: String(port), LOG_FORMAT: 'json', METRICS_TOKEN: metricsToken,
+    AI_DAILY_TOKEN_BUDGET: process.env.LIVE_TOKEN_BUDGET || '60000', AI_MAX_RETRIES: '1' };
+  for (const k of pass) if (process.env[k]) env[k] = process.env[k];
+  // A base-URL override (e.g. the local fake API) is only a plumbing self-test.
+  const selfTest = !!process.env.ANTHROPIC_BASE_URL;
+  if (selfTest) {
+    env.ANTHROPIC_BASE_URL = process.env.ANTHROPIC_BASE_URL;
+    console.log(`SELF-TEST against ${process.env.ANTHROPIC_BASE_URL}: these results are NOT live verification.\n`);
+  }
+  // Node's fetch ignores HTTPS_PROXY unless asked; a sandbox CA may be needed.
+  if (env.HTTPS_PROXY || env.https_proxy) env.NODE_USE_ENV_PROXY = '1';
+  for (const ca of [process.env.NODE_EXTRA_CA_CERTS, '/root/.ccr/ca-bundle.crt']) if (ca && fs.existsSync(ca)) { env.NODE_EXTRA_CA_CERTS = ca; break; }
+
+  let serverLog = '';
+  const server = spawn(process.execPath, ['-r', path.join(__dirname, 'fixtures', 'live-guard.cjs'), 'server.js'], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  server.stdout.on('data', d => { serverLog += d; });
+  server.stderr.on('data', d => { serverLog += d; });
+  const base = `http://127.0.0.1:${port}`;
+  for (let i = 0; i < 100; i++) { try { await fetch(base + '/healthz'); break; } catch { await new Promise(r => setTimeout(r, 100)); } }
+  await runWorkflows(base);
 
   const metrics = await fetch(base + '/internal/metrics', { headers: { Authorization: 'Bearer ' + metricsToken } }).then(r => r.json()).catch(() => null);
   const ready = await fetch(base + '/readyz').then(r => r.json()).catch(() => null);

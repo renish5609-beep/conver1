@@ -8531,7 +8531,9 @@ function animateScoreReveal(container, selector) {
     const start = performance.now();
     const dur = 650 + i*100;
     function tick(now) {
-      const t = Math.min(1, (now-start)/dur);
+      // The first frame's timestamp can precede `start`; clamp so the count
+      // never shows a negative number.
+      const t = Math.max(0, Math.min(1, (now-start)/dur));
       const eased = 1 - Math.pow(1-t, 3);
       const val = target * eased;
       el.textContent = isInt ? Math.round(val) : val.toFixed(1);

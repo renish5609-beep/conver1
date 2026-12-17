@@ -23,10 +23,12 @@ const GROUPS = {
   unit: [
     ['node', ['scripts/stt-lifecycle-test.cjs']],
     ['node', ['scripts/provision-script-test.cjs']],
+    ['node', ['scripts/supabase-check-test.cjs']],
   ],
   integration: [
     ['node', ['scripts/server-smoke.cjs']],
     ['node', ['scripts/api-integration.cjs']],
+    ['node', ['scripts/ai-live-check-test.cjs']],
   ],
   db: [
     ['node', ['scripts/db-verify.cjs']],
@@ -39,6 +41,7 @@ const GROUPS = {
     ['node', ['scripts/mobile-ui-smoke.cjs']],
     ['node', ['scripts/browser-flows.cjs']],
     ['node', ['scripts/auth-flows.cjs']],
+    ['node', ['scripts/ai-live-check-test.cjs', '--browser']],
   ],
   accessibility: [
     ['node', ['scripts/a11y-scan.cjs']],
