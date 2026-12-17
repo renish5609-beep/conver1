@@ -48,7 +48,10 @@ const get = async (p, extra = {}) => {
 
 (async () => {
   const host = new URL(URL_).hostname;
-  if (!['127.0.0.1', 'localhost'].includes(host)) {
+  // Behind an HTTP proxy, local DNS is not what decides reachability (some
+  // sandboxes resolve nothing locally); the proxy resolves, so skip to HTTP.
+  const proxied = !!(process.env.HTTPS_PROXY || process.env.https_proxy);
+  if (!proxied && !['127.0.0.1', 'localhost'].includes(host)) {
     try { await dns.lookup(host); record('DNS resolves', true, host); }
     catch (e) { record('DNS resolves', false, `${host}: ${e.code}. A paused or deleted project stops resolving; resume it in the dashboard`); return finish(); }
   }
@@ -57,7 +60,11 @@ const get = async (p, extra = {}) => {
     const h = await get('/auth/v1/health');
     record('Auth is up', h.status === 200, `HTTP ${h.status}${h.json?.version ? ', ' + h.json.version : ''}`);
     if (h.status !== 200) return finish();
-  } catch (e) { record('Auth is up', false, e.message); return finish(); }
+  } catch (e) {
+    const cause = e.cause ? ` (${e.cause.code || e.cause.message || e.cause})` : '';
+    record('Auth is up', false, `unreachable: ${e.message}${cause}. A paused, deleted or still-resuming project is not served`);
+    return finish();
+  }
 
   try {
     const s = await get('/auth/v1/settings');
